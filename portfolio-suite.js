@@ -2974,6 +2974,25 @@ const PortfolioGuardian = (() => {
       (report.agents.dataIntegrity.rejected || []).forEach(r => {
         addErr("HIGH", "ROW_REJECTED", r.name || `Row ${r.index}`, `Rejected: ${(r.errors || []).join(" ")}`, false, { index: r.index });
       });
+
+      // D. Transaction-ledger audit: independently surface incomplete ledgers.
+      // The core engine already excludes these ledgers from FIFO cost and XIRR;
+      // Guardian makes the reason explicit so a clean-looking summary cannot hide it.
+      (report.holdings || []).forEach(h => {
+        if (h.ledgerStatus === "INCOMPLETE") {
+          addErr("HIGH", "TRANSACTION_LEDGER_INCOMPLETE", h.name || h.id,
+            "Transaction history failed FIFO reconciliation. Transactions are excluded from cost and XIRR; verify dates, units, purchase amounts and redemption quantities.",
+            false, { id: h.id, ledgerStatus: h.ledgerStatus });
+        } else if (h.ledgerStatus === "UNITS_MISMATCH") {
+          addErr("HIGH", "TRANSACTION_LEDGER_UNITS_MISMATCH", h.name || h.id,
+            "Units reconstructed from transactions do not match the reported holding units. Transaction history is excluded from cost and XIRR.",
+            false, { id: h.id, ledgerStatus: h.ledgerStatus });
+        } else if (h.ledgerStatus === "UNVERIFIED") {
+          addErr("MEDIUM", "TRANSACTION_LEDGER_UNVERIFIED", h.name || h.id,
+            "Transaction history cannot be reconciled without a reliable closing unit balance. FIFO cost and XIRR are not verified.",
+            false, { id: h.id, ledgerStatus: h.ledgerStatus });
+        }
+      });
     }
 
     const sevOrder = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
