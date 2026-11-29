@@ -110,6 +110,34 @@ test("parses multiple holdings printed on the same extracted PDF line", async ()
   assert.equal(Array.from(rows, x => x.folio).join("|"), "123456|123457");
 });
 
+test("parses real CAMS/KFintech mixed statement layout from supplied page-1 image OCR", async () => {
+  const page = [
+    "Folio No. ISIN Scheme Name Cost Value (INR) Unit Balance NAV Date NAV (INR) Market Value (INR) Registrar",
+    "1017896287 INF209K01165 B201G - Aditya Birla Sun Life Large & Mid 112,500.000 274.738 09-Oct-2026 898.69 246,904.29 CAMS",
+    "Cap Fund - Growth-Regular Plan (formerly",
+    "known as Aditya Birla Sun Life Equity",
+    "Advantage Fund) (Non-Demat)",
+    "1017896287 INF209K01AJ8 B51 - Aditya Birla Sun Life Flexi Cap Fund - 15,000.000 12.997 09-Oct-2026 1,868.58 24,285.93 CAMS",
+    "Growth-Regular Plan (Non-Demat)",
+    "91084710401/OINF846KA1333 128MAGPG - Axis Multi-Asset Omni FOF - 1,034,883.140 97,862.875 09-Oct-2026 10.4897 1,026,552.20 KFINTECH",
+    "Regular Growth (Non Demat)",
+    "5407690/83 INF740K01037 D167 - DSP Flexi Cap Fund - Regular Plan - 255,289.990 2,454.117 09-Oct-2026 97.587 239,489.92 CAMS",
+    "Growth (Non-Demat)",
+    "20050199/0 INF090I01239 FT1037 - Franklin India Flexi Cap Fund - 62,500.000 120.087 09-Oct-2026 1,502.8825 180,476.65 CAMS",
+    "Growth (erstwhile Franklin India Equity Fund) (Non-Demat)"
+  ].join("\n");
+  const rows = await parse(page);
+  assert.equal(rows.length, 5);
+  assert.equal(rows[0].folio, "1017896287");
+  assert.equal(rows[0].invested, 112500);
+  assert.equal(rows[0].units, 274.738);
+  assert.equal(rows[0].nav, 898.69);
+  assert.equal(rows[0].value, 246904.29);
+  assert.ok(rows.some(x => x.isin === "INF846KA1333" && x.invested === 1034883.14));
+  assert.ok(rows.some(x => x.isin === "INF740K01037" && x.value === 239489.92));
+  assert.ok(rows.some(x => x.isin === "INF090I01239" && x.value === 180476.65));
+});
+
 test("deduplicates repeated folio and ISIN pairs", async () => {
   const row = "HDFC Flexi Cap Fund INF204K01AB1 Folio No: 123456 50000 500 01-Jan-2026 100 50000";
   const rows = await parse(row + "\n" + row);
