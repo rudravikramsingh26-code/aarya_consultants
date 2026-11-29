@@ -1052,8 +1052,11 @@
         const cleanRowName = value => String(value || "")
           .replace(/^\s*[A-Z0-9]{2,14}\s*[-–]\s*/i, " ")
           .replace(/\b(?:cost value|closing unit balance|unit balance|nav date|market value|current value|total value|units|nav|value|registrar|cams|kfintech)\b/ig, " ")
+          .replace(numberRe, " ")
           .replace(/\s+/g, " ").trim();
-        for (const line of lines) {
+        const rowParsedHitKeys = new Set();
+        for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+          const line = lines[lineIndex];
           const lineIsins = [...line.matchAll(isinRe)];
           if (lineIsins.length !== 1) continue;
           const hit = lineIsins[0];
@@ -1083,10 +1086,12 @@
             category: classifyFundSmart(name),
             dataQuality: "Pending independent validation"
           });
+          rowParsedHitKeys.add(lineIndex + "|" + hit[1].toUpperCase());
         }
 
         for (let k = 0; k < isinHits.length; k++) {
           const hit = isinHits[k];
+          if (rowParsedHitKeys.has(hit.line + "|" + hit.isin)) continue;
           const next = isinHits[k + 1];
           const previous = isinHits[k - 1];
           let block = "";
