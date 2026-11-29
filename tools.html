@@ -1789,7 +1789,7 @@ Return a JSON array of objects:
           try {
             const searchResult = await searchMfApi(fundName);
             if (searchResult) {
-              const navData = await getLatestNav(searchResult.schemeCode);
+              const navData = await getLatestNav(searchResult.schemeCode, searchResult.provider);
               if (navData && navData.nav > 0) {
                 const fetchedNav = navData.nav;
 
@@ -1848,10 +1848,12 @@ Return a JSON array of objects:
         } else {
           const oldNotice = document.getElementById("cas-empty-result");
           if (oldNotice) oldNotice.remove();
-          const firstWithDate = holdings.find(h => h.navDate);
-          if (firstWithDate) {
+          const datedHoldings = holdings.filter(h => h.navDate);
+          if (datedHoldings.length) {
+            const dates = datedHoldings.map(h => h.navDate).sort();
+            const latestDate = dates[dates.length - 1];
             const badge = document.getElementById("nav-date-badge");
-            if (badge) badge.innerText = "(as of " + firstWithDate.navDate + ")";
+            if (badge) badge.innerText = "(latest scheme NAV date: " + latestDate + ")";
           }
           holdings.forEach(h => {
             const inv = parseFloat(h.invested) || 0;
