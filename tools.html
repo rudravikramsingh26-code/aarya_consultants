@@ -1031,7 +1031,7 @@
             if (fm) { folio = fm[1]; rowStartLine = j; break; }
           }
           if (!folio) continue;
-          const rowEndLine = next ? next.line : Math.min(lines.length - 1, hit.line + 8);
+          const rowEndLine = next ? next.line : Math.min(lines.length, hit.line + 9);
           const block = lines.slice(rowStartLine, rowEndLine).join(" ");
           records.push({ block, folio, isin: hit.isin });
         }
