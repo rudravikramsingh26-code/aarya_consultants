@@ -1074,6 +1074,7 @@
 
           const cleanName = value => String(value || "")
             .replace(/\b(?:folio|account)\s*(?:no\.?|number|#)?\s*[:#.-]?\s*/ig, " ")
+            .replace(/\bISIN\s*[:#.-]?/ig, " ")
             .replace(/\b(?:cost value|closing unit balance|unit balance|nav date|market value|current value|total value|units|nav|value)\b/ig, " ")
             .split(folio).join(" ")
             .replace(new RegExp(hit.isin, "ig"), " ")
