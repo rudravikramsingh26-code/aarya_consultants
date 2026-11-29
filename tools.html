@@ -1030,7 +1030,7 @@
             // Multiple holdings can be printed on one extracted PDF line.
             // Keep the current ISIN inside its own bounded row segment.
             const line = lines[hit.line];
-            const from = hit.index || 0;
+            const from = previous && previous.line === hit.line ? (hit.index || 0) : 0;
             block = line.slice(from, next.index).trim();
           } else if (previous && previous.line === hit.line) {
             const line = lines[hit.line];
