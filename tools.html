@@ -1093,7 +1093,7 @@
 
           // Read the two final numeric fields before the NAV date as cost and
           // closing units. Remove the folio first so it cannot shift the fields.
-          const preDate = block.slice(0, dateAt).split(folio).join(" ");
+          const preDate = block.slice(0, dateAt).replace(hit.isin, " ").replace(folio, " ");
           const beforeNumbers = [...preDate.matchAll(numberRe)].map(m => parseNum(m[1])).filter(n => n > 0);
           const afterDate = block.slice(dateAt + dateMatch[0].length);
           const afterNumbers = [...afterDate.matchAll(numberRe)].map(m => parseNum(m[1])).filter(n => n > 0);
