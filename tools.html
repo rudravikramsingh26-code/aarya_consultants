@@ -1614,97 +1614,97 @@ Return a JSON array of objects:
       async function searchMfApi(schemeName) {
         try {
           const raw = String(schemeName || "").trim();
-          // Clean scheme name: strip leading codes like B51 - or 101 -
-          const cleanName = raw.replace(/^[A-Z0-9\/\-_]{1,8}\s*[-:–—]\s*/i, "").trim();
-          
-          // Generate focused search query
-          const keywords = cleanName
-            .replace(/\b(direct|regular|plan|growth|option|idcw|dividend|payout|reinvestment|fund|scheme|of)\b/gi, "")
-            .replace(/[-–—()]/g, " ")
-            .replace(/\s+/g, " ")
-            .trim()
-            .split(" ")
-            .filter(w => w.length > 2)
-            .slice(0, 4)
-            .join(" ");
-
-          const query = keywords.length >= 3 ? keywords : cleanName.split(" ").slice(0, 3).join(" ");
+          const cleanName = raw.replace(/^[A-Z0-9\/_-]{1,8}\s*[-:–—]\s*/i, "").trim();
+          const isDirect = /\bdirect\b/i.test(cleanName);
+          const isRegular = /\bregular\b/i.test(cleanName);
+          const isGrowth = /\bgrowth\b/i.test(cleanName);
+          const isIdcw = /\b(idcw|dividend|payout|reinvestment)\b/i.test(cleanName);
+          const query = cleanName
+            .replace(/\b(direct|regular|plan|growth|option|idcw|dividend|payout|reinvestment|fund|scheme|of)\b/gi, " ")
+            .replace(/[-–—()]/g, " ").replace(/\s+/g, " ").trim().split(" ")
+            .filter(w => w.length > 2).slice(0, 6).join(" ");
           if (!query || query.length < 3) return null;
+          const cacheKey = (cleanName + "__amfi").toLowerCase();
+          if (Object.prototype.hasOwnProperty.call(analyzerState.mfapiCache, cacheKey)) return analyzerState.mfapiCache[cacheKey];
 
-          const cacheKey = (cleanName + "__" + query).toLowerCase();
-          if (Object.prototype.hasOwnProperty.call(analyzerState.mfapiCache, cacheKey)) {
-            return analyzerState.mfapiCache[cacheKey];
-          }
-
-          const resp = await fetch("https://api.mfapi.in/mf/search?q=" + encodeURIComponent(query));
-          if (!resp.ok) return null;
-          const results = await resp.json();
-          if (!Array.isArray(results) || !results.length) return null;
-
-          const nameL = cleanName.toLowerCase();
-          const isDirect = nameL.includes("direct");
-          const isGrowth = nameL.includes("growth");
-          const isIdcw = nameL.includes("idcw") || nameL.includes("dividend");
-
-          let best = null;
-          let bestScore = -1;
-
-          for (const r of results) {
-            const rn = String(r.schemeName || "").toLowerCase();
-            const candDirect = rn.includes("direct");
-            const candGrowth = rn.includes("growth");
-            const candIdcw = rn.includes("idcw") || rn.includes("dividend");
-
-            // Hard criteria: Plan (Direct/Regular) and Option (Growth/IDCW)
-            if (isDirect !== candDirect) continue;
-            if (isGrowth && !candGrowth) continue;
-            if (isIdcw && !candIdcw) continue;
-            if (!isIdcw && candIdcw) continue;
-
-            // Score candidate similarity
-            let score = 0;
-            const words = query.toLowerCase().split(" ");
-            words.forEach(w => {
-              if (rn.includes(w)) score++;
-            });
-
-            if (score > bestScore) {
-              best = r;
-              bestScore = score;
+          // Primary: AMFI-sourced daily feed API with explicit plan/option metadata.
+          const params = new URLSearchParams({ q: query, limit: "100" });
+          if (isDirect) params.set("plan", "direct");
+          else if (isRegular) params.set("plan", "regular");
+          if (isGrowth) params.set("option", "growth");
+          else if (isIdcw) params.set("option", "idcw");
+          const primary = await fetch("https://api.dharun.dev/v1/mutual-funds?" + params.toString(), { cache: "no-store" });
+          if (primary.ok) {
+            const body = await primary.json();
+            const candidates = Array.isArray(body.data) ? body.data : [];
+            const words = query.toLowerCase().split(/\s+/).filter(w => w.length > 2);
+            const ranked = candidates.map(c => {
+              const n = String(c.name || "").toLowerCase();
+              const planOK = (!isDirect || c.plan === "direct") && (!isRegular || c.plan === "regular");
+              const optionOK = (!isGrowth || c.option === "growth") && (!isIdcw || c.option === "idcw" || c.option === "bonus");
+              const score = words.filter(w => n.includes(w)).length;
+              return { c, planOK, optionOK, score };
+            }).filter(x => x.planOK && x.optionOK && x.score >= Math.max(1, Math.ceil(words.length * 0.5)));
+            ranked.sort((x,y) => y.score-x.score);
+            if (ranked.length) {
+              const c = ranked[0].c;
+              const found = { schemeCode: String(c.code), schemeName: c.name, provider: "amfi-daily", isin: c.isinGrowth || c.isinReinvestment || null };
+              analyzerState.mfapiCache[cacheKey] = found;
+              return found;
             }
           }
 
-          if (!best && results.length > 0) {
-            best = results.find(r => {
-              const rn = r.schemeName.toLowerCase();
-              return (isDirect === rn.includes("direct")) && (isGrowth === rn.includes("growth"));
-            }) || null;
-          }
-
-          analyzerState.mfapiCache[cacheKey] = best;
-          return best;
+          // Fallback: MFAPI mirror. It is used only when the AMFI-sourced feed
+          // cannot find a sufficiently strong scheme-name/plan/option match.
+          const legacyQuery = query.split(" ").slice(0, 4).join(" ");
+          const resp = await fetch("https://api.mfapi.in/mf/search?q=" + encodeURIComponent(legacyQuery), { cache: "no-store" });
+          if (!resp.ok) return null;
+          const results = await resp.json();
+          if (!Array.isArray(results)) return null;
+          const words = query.toLowerCase().split(/\s+/).filter(w => w.length > 2);
+          const ranked = results.map(r => {
+            const n = String(r.schemeName || "").toLowerCase();
+            const planOK = (!isDirect || /\bdirect\b/.test(n)) && (!isRegular || /\bregular\b/.test(n));
+            const optionOK = (!isGrowth || /\bgrowth\b/.test(n)) && (!isIdcw || /\b(idcw|dividend|payout|reinvestment)\b/.test(n));
+            const score = words.filter(w => n.includes(w)).length;
+            return { r, planOK, optionOK, score };
+          }).filter(x => x.planOK && x.optionOK && x.score >= Math.max(1, Math.ceil(words.length * 0.5)));
+          ranked.sort((x,y) => y.score-x.score);
+          const best = ranked[0]?.r;
+          const found = best ? { schemeCode: String(best.schemeCode), schemeName: best.schemeName, provider: "mfapi" } : null;
+          analyzerState.mfapiCache[cacheKey] = found;
+          return found;
         } catch (e) {
-          console.warn("MFAPI search failed for:", schemeName, e);
+          console.warn("Mutual fund scheme search failed:", schemeName, e);
           return null;
         }
       }
 
-      async function getLatestNav(schemeCode) {
+      async function getLatestNav(schemeCode, provider) {
+        // Prefer AMFI-sourced daily feed; it includes the actual NAV date.
+        if (provider === "amfi-daily") {
+          try {
+            const resp = await fetch("https://api.dharun.dev/v1/mutual-funds/" + encodeURIComponent(schemeCode), { cache: "no-store" });
+            if (resp.ok) {
+              const body = await resp.json();
+              const d = body.data || {};
+              if (Number(d.nav) > 0 && d.navDate) {
+                return { nav: Number(d.nav), date: d.navDate, category: d.category || null, fullName: d.name || null, source: "AMFI daily NAV feed" };
+              }
+            }
+          } catch (e) { console.warn("AMFI daily NAV feed failed:", e); }
+        }
+        // Legacy mirror fallback; its date is still shown, never relabelled as today.
         try {
-          const resp = await fetch("https://api.mfapi.in/mf/" + schemeCode + "/latest");
+          const resp = await fetch("https://api.mfapi.in/mf/" + encodeURIComponent(schemeCode) + "/latest", { cache: "no-store" });
           if (!resp.ok) return null;
           const result = await resp.json();
           if (result.status === "SUCCESS" && result.data && result.data.length > 0) {
-            return {
-              nav: parseFloat(result.data[0].nav),
-              date: result.data[0].date,
-              category: result.meta ? result.meta.scheme_category : null,
-              fullName: result.meta ? result.meta.scheme_name : null
-            };
+            return { nav: parseFloat(result.data[0].nav), date: result.data[0].date, category: result.meta ? result.meta.scheme_category : null, fullName: result.meta ? result.meta.scheme_name : null, source: "MFAPI fallback" };
           }
           return null;
         } catch (e) {
-          console.warn("MFAPI NAV fetch failed for code:", schemeCode, e);
+          console.warn("NAV fetch failed for scheme:", schemeCode, e);
           return null;
         }
       }
@@ -1714,61 +1714,37 @@ Return a JSON array of objects:
         const originalValues = new Map();
         holdings.forEach((h, i) => {
           originalValues.set(i, Number(h.value) || 0);
-          if (!(Number(h.invested) > 0)) h.invested = 0;
           h.statementValue = Number(h.value) || 0;
-          h.navStatus = "Statement NAV — live refresh pending";
+          h.navStatus = "Checking latest available NAV…";
         });
-
-        // Do not race a short timeout against the NAV requests. The previous
-        // 5-second Promise.race allowed slow lookups to finish after the UI
-        // rendered, leaving the old statement NAV on screen.
         const outcomes = await Promise.allSettled(holdings.map(async (h, i) => {
           const match = await searchMfApi(h.name);
-          if (!match || !match.schemeCode) {
-            h.navStatus = "Live NAV unavailable — scheme match not verified";
-            return;
-          }
-          const live = await getLatestNav(match.schemeCode);
-          if (!live || !(live.nav > 0) || !live.date) {
-            h.navStatus = "Live NAV unavailable — statement value retained";
-            return;
-          }
-
-          // Reject a weak name match rather than silently using another plan/
-          // option. Plan and option must agree whenever stated in the CAS name.
+          if (!match || !match.schemeCode) { h.navStatus = "NAV unavailable — scheme match not verified"; return; }
+          const live = await getLatestNav(match.schemeCode, match.provider);
+          if (!live || !(live.nav > 0) || !live.date) { h.navStatus = "NAV unavailable — statement figures retained"; return; }
           const sourceName = String(h.name || "").toLowerCase();
           const matchedName = String(live.fullName || match.schemeName || "").toLowerCase();
-          const hasDirect = /\\bdirect\\b/.test(sourceName);
-          const hasRegular = /\\bregular\\b/.test(sourceName);
-          const hasGrowth = /\\bgrowth\\b/.test(sourceName);
-          const hasIdcw = /\\b(idcw|dividend|payout)\\b/.test(sourceName);
-          if ((hasDirect && !/\\bdirect\\b/.test(matchedName)) ||
-              (hasRegular && !/\\bregular\\b/.test(matchedName)) ||
-              (hasGrowth && !/\\bgrowth\\b/.test(matchedName)) ||
-              (hasIdcw && !/\\b(idcw|dividend|payout)\\b/.test(matchedName))) {
-            h.navStatus = "Live NAV match rejected — plan/option mismatch";
-            return;
+          if ((/\bdirect\b/.test(sourceName) && !/\bdirect\b/.test(matchedName)) ||
+              (/\bregular\b/.test(sourceName) && !/\bregular\b/.test(matchedName)) ||
+              (/\bgrowth\b/.test(sourceName) && !/\bgrowth\b/.test(matchedName)) ||
+              (/\b(idcw|dividend|payout|reinvestment)\b/.test(sourceName) && !/\b(idcw|dividend|payout|reinvestment|bonus)\b/.test(matchedName))) {
+            h.navStatus = "NAV match rejected — plan/option mismatch"; return;
           }
-
           h.liveNav = live.nav;
-          h.nav = live.nav;                 // show the newest available NAV
-          h.navDate = live.date;            // date is scheme-specific; may lag market date
+          h.nav = live.nav;
+          h.navDate = live.date;
           h.amfiName = live.fullName || match.schemeName || "";
-          h.navStatus = "Latest available NAV verified";
+          h.navSource = live.source || "NAV provider";
+          h.navStatus = "Latest available NAV retrieved";
           const units = Number(h.units) || 0;
-          if (units > 0) {
-            h.value = Math.round(units * live.nav * 100) / 100;
-          } else {
-            // Without units, do not invent a current valuation.
-            h.value = originalValues.get(i) || 0;
-          }
+          h.value = units > 0 ? Math.round(units * live.nav * 100) / 100 : (originalValues.get(i) || 0);
         }));
         outcomes.forEach((result, i) => {
           if (result.status === "rejected") {
-            holdings[i].navStatus = "Live NAV lookup failed — statement figures retained";
-            console.warn("Live NAV lookup failed:", holdings[i].name, result.reason);
+            holdings[i].navStatus = "NAV lookup failed — statement figures retained";
+            console.warn("NAV lookup failed:", holdings[i].name, result.reason);
           }
-        });
+        }));
       }
 
       // Safe Live NAV Refresh with Plausibility Protection (never overwrites with unrealistic numbers)
