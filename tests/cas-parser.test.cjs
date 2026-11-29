@@ -127,7 +127,7 @@ test("parses real CAMS/KFintech mixed statement layout from supplied page-1 imag
     "Growth (erstwhile Franklin India Equity Fund) (Non-Demat)"
   ].join("\n");
   const rows = await parse(page);
-  assert.equal(rows.length, 5);
+  assert.equal(rows.length, 5, JSON.stringify(rows));
   assert.equal(rows[0].folio, "1017896287");
   assert.equal(rows[0].invested, 112500);
   assert.equal(rows[0].units, 274.738);
