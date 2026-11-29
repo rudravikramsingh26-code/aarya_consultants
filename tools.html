@@ -1748,7 +1748,7 @@ Return a JSON array of objects:
             holdings[i].navStatus = "NAV lookup failed — statement figures retained";
             console.warn("NAV lookup failed:", holdings[i].name, result.reason);
           }
-        }));
+        });
       }
 
       // Safe Live NAV Refresh with Plausibility Protection (never overwrites with unrealistic numbers)
