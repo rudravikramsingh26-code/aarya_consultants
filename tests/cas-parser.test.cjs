@@ -171,6 +171,16 @@ test("extracts all 24 holdings from the supplied CAMS/KFintech page-one OCR layo
   assert.ok(parsed.some(row => row.folio === "91084710401" && row.isin === "INF846KA1333"));
   assert.ok(parsed.some(row => row.folio === "5407690/83" && row.value === 239489.92));
   assert.ok(parsed.every(row => row.navDate === "09-Oct-2026"));
+  const validateStart = toolsHtml.indexOf("      function localAgentValidateHoldings(holdings) {");
+  const validateEnd = toolsHtml.indexOf("\n      }\n", validateStart);
+  assert.ok(validateStart >= 0 && validateEnd > validateStart, "holding validator must exist");
+  const validationContext = {};
+  vm.runInNewContext(toolsHtml.slice(validateStart, validateEnd + 8) +
+    "\nthis.validateHoldings = localAgentValidateHoldings;", validationContext);
+  const validated = validationContext.validateHoldings(parsed);
+  assert.equal(validated.length, 24, "all 24 source rows must survive independent validation");
+  assert.ok(validated.every(row => row.dataQuality.startsWith("Validated:")),
+    "units × NAV should reconcile with statement market values");
 });
 
 test("deduplicates repeated folio and ISIN pairs", async () => {
