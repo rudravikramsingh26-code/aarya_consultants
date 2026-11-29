@@ -1045,6 +1045,46 @@
         }
 
         const records = [];
+
+        // Agent 2A: parse ordinary CAS summary rows directly from their table line.
+        // This avoids carrying a prior row's continuation text into the next folio,
+        // which is especially important when KFintech repeats one ISIN across folios.
+        const cleanRowName = value => String(value || "")
+          .replace(/^\s*[A-Z0-9]{2,14}\s*[-–]\s*/i, " ")
+          .replace(/\b(?:cost value|closing unit balance|unit balance|nav date|market value|current value|total value|units|nav|value|registrar|cams|kfintech)\b/ig, " ")
+          .replace(/\s+/g, " ").trim();
+        for (const line of lines) {
+          const lineIsins = [...line.matchAll(isinRe)];
+          if (lineIsins.length !== 1) continue;
+          const hit = lineIsins[0];
+          const dateMatch = line.match(dateRe);
+          if (!dateMatch || dateMatch.index <= hit.index) continue;
+          const beforeIsin = line.slice(0, hit.index);
+          const afterIsinBeforeDate = line.slice(hit.index + hit[0].length, dateMatch.index);
+          const folioMatches = [...beforeIsin.matchAll(/\d{4,12}(?:\/\d{1,4})?/g)]
+            .filter(m => !/^(19|20)\d{2}$/.test(m[0]));
+          const folio = folioMatches.length ? folioMatches[folioMatches.length - 1][0] : "";
+          const name = cleanRowName(afterIsinBeforeDate);
+          if (!folio || name.length < 5 || !/[A-Za-z]{3}/.test(name) ||
+              NOISE_BLACKLIST.some(noise => name.toLowerCase().includes(noise))) continue;
+          const beforeNumbers = [...line.slice(0, dateMatch.index).matchAll(numberRe)]
+            .map(m => parseNum(m[1])).filter(n => n > 0);
+          const afterNumbers = [...line.slice(dateMatch.index + dateMatch[0].length).matchAll(numberRe)]
+            .map(m => parseNum(m[1])).filter(n => n > 0);
+          if (beforeNumbers.length < 2 || afterNumbers.length < 2) continue;
+          const invested = beforeNumbers[beforeNumbers.length - 2];
+          const units = beforeNumbers[beforeNumbers.length - 1];
+          const nav = afterNumbers[0];
+          const value = afterNumbers[1];
+          if (!(invested > 0 && units > 0 && nav > 0 && value > 0)) continue;
+          records.push({
+            name, folio, isin: hit[1].toUpperCase(), value, invested, units, nav,
+            navDate: dateMatch[0],
+            category: classifyFundSmart(name),
+            dataQuality: "Pending independent validation"
+          });
+        }
+
         for (let k = 0; k < isinHits.length; k++) {
           const hit = isinHits[k];
           const next = isinHits[k + 1];
