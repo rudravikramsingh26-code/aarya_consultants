@@ -758,6 +758,7 @@ const PortfolioAnalysis = (() => {
       categorySource: cat.source,
       invested: readNum("Invested amount", ["invested", "investedAmount", "costValue", "cost"]),
       value: readNum("Current value", ["value", "currentValue", "marketValue"]),
+      valueSource: h.valueSource || "REPORTED",
       units: readNum("Units", ["units", "closingUnitBalance", "balanceUnits"]),
       nav: readNum("NAV", ["nav", "currentNav"]),
       navDate: h.navDate || null,
@@ -805,7 +806,7 @@ const PortfolioAnalysis = (() => {
       const errors = [...h.parseErrors];
       if (!h.name) errors.push("Missing scheme name.");
 
-      h.valueSource = "REPORTED";
+      h.valueSource = h.valueSource || "REPORTED";
       if ((h.value === null) && h.units > 0 && h.nav > 0) {
         h.value = h.units * h.nav;
         h.valueSource = "DERIVED_UNITS_X_NAV";
@@ -1659,6 +1660,7 @@ const PortfolioLive = (() => {
           const reported = Core.parseNumber(h.value);
           h.metadata.reportedValue = Number.isFinite(reported) ? reported : null;
           h.value = live;
+          h.valueSource = "LIVE_NAV_UNITS";
           if (reported > 0 && Math.abs(live - reported) / reported > 0.3) {
             log.push({ level: "warn", message: `${label}: live value differs from reported by more than 30% (reported ${reported.toFixed(2)}, live ${live.toFixed(2)}). Check units / statement date.` });
           }
@@ -1680,7 +1682,7 @@ const PortfolioLive = (() => {
           if (!rec) {
             h.nav = last.nav; h.navDate = last.date;
             const u = Core.parseNumber(h.units);
-            if (u > 0) h.value = u * last.nav;
+            if (u > 0) { h.value = u * last.nav; h.valueSource = "LIVE_NAV_UNITS"; }
             stats.navUpdated++;
           }
           if (!h.category && hist.meta.scheme_category) h.category = hist.meta.scheme_category;
