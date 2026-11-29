@@ -2119,14 +2119,21 @@ const PortfolioDayTrade = (() => {
         const t = parseCandleTime(c.date || c.time || c.timestamp);
         const open = Number(c.open), high = Number(c.high), low = Number(c.low), close = Number(c.close);
         const volume = Number(c.volume);
-        if (!Number.isFinite(t) || !(high > 0) || !(low > 0) || !(close > 0)) return null;
+        const hasOpen = c.open !== null && c.open !== undefined && c.open !== "";
+        const normalizedOpen = Number.isFinite(open) && open > 0 ? open : (hasOpen ? NaN : close);
+        if (!Number.isFinite(t) || !Number.isFinite(new Date(t).getTime()) ||
+            !(normalizedOpen > 0) || !(high > 0) || !(low > 0) || !(close > 0) ||
+            high < low || close < low || close > high ||
+            normalizedOpen < low || normalizedOpen > high ||
+            (c.volume !== null && c.volume !== undefined && c.volume !== "" &&
+              (!Number.isFinite(volume) || volume < 0))) return null;
         return {
           date: new Date(t).toISOString().slice(0, 10),
           timestamp: new Date(t).toISOString(),
           t,
-          open: Number.isFinite(open) && open > 0 ? open : close,
+          open: normalizedOpen,
           high, low, close,
-          volume: Number.isFinite(volume) && volume >= 0 ? volume : 0
+          volume: Number.isFinite(volume) ? volume : 0
         };
       })
       .filter(Boolean)
@@ -2204,10 +2211,14 @@ const PortfolioDayTrade = (() => {
 
   function trailingStop(rawCandles, options = {}) {
     const candles = normalizeCandles(rawCandles);
-    const period = options.atrPeriod || 14;
-    const mult = options.atrMult || 2.5;
+    const period = options.atrPeriod ?? 14;
+    const mult = options.atrMult ?? 2.5;
     const side = String(options.side || "LONG").toUpperCase();
-    if (candles.length <= period) return { available: false, reason: `Need more than ${period} candles.` };
+    if (!Number.isInteger(period) || period < 2 || !Number.isFinite(mult) || mult <= 0 ||
+        !["LONG", "SHORT"].includes(side)) {
+      return { available: false, reason: "Use a valid ATR period (integer >= 2), positive ATR multiplier, and LONG or SHORT side." };
+    }
+    if (candles.length <= period) return { available: false, reason: `Need more than ${period} valid candles.` };
 
     const atrArr = atrSeries(candles, period);
     const atr = atrArr[atrArr.length - 1];
@@ -2231,8 +2242,14 @@ const PortfolioDayTrade = (() => {
     const candles = normalizeCandles(rawCandles);
     if (candles.length < 21) return { available: false, reason: "At least 21 OHLCV candles are required." };
 
-    const atrPeriod = options.atrPeriod || 14;
-    const atrMult = options.atrMult || 2;
+    const atrPeriod = options.atrPeriod ?? 14;
+    const atrMult = options.atrMult ?? 2;
+    const donchianPeriod = options.donchianPeriod ?? 20;
+    if (!Number.isInteger(atrPeriod) || atrPeriod < 2 || atrPeriod >= candles.length ||
+        !Number.isFinite(atrMult) || atrMult <= 0 ||
+        !Number.isInteger(donchianPeriod) || donchianPeriod < 2) {
+      return { available: false, reason: "Invalid indicator settings: ATR period must be >= 2 and shorter than the candle series; ATR multiplier and Donchian period must be positive." };
+    }
     const atrArr = atrSeries(candles, atrPeriod);
     const atrVal = atrArr[atrArr.length - 1];
     const last = candles[candles.length - 1];
@@ -2240,7 +2257,7 @@ const PortfolioDayTrade = (() => {
     const vwapSlice = options.vwapLookback ? candles.slice(-options.vwapLookback) : candles;
     const vwapVal = vwap(vwapSlice);
     const sameDay = vwapSlice[0].date === vwapSlice[vwapSlice.length - 1].date;
-    const don = donchian(candles, options.donchianPeriod || 20);
+    const don = donchian(candles, donchianPeriod);
     const pivots = pivotPoints(prev);
     const tech = Signals.analyzeSeries(candles, options);
 
@@ -2264,9 +2281,17 @@ const PortfolioDayTrade = (() => {
 
   /** India 2026 statutory charge estimator (Equity Delivery, Intraday MIS, Futures, Options). */
   function estimateIndiaCharges(entry, exit, qty, segment = "INTRADAY", brokeragePerOrder = 20) {
-    const buyVal = entry * qty, sellVal = exit * qty, turnover = buyVal + sellVal;
-    if (!(turnover > 0)) return 0;
+    entry = Number(entry); exit = Number(exit); qty = Number(qty);
+    brokeragePerOrder = Number(brokeragePerOrder);
     const seg = String(segment || "INTRADAY").toUpperCase();
+    if (!(entry > 0) || !(exit > 0) || !(qty > 0) ||
+        ![entry, exit, qty, brokeragePerOrder].every(Number.isFinite) ||
+        brokeragePerOrder < 0 ||
+        !["DELIVERY", "INTRADAY", "FUTURES", "OPTIONS"].includes(seg)) {
+      return null;
+    }
+    const buyVal = entry * qty, sellVal = exit * qty, turnover = buyVal + sellVal;
+    if (!Number.isFinite(turnover) || !(turnover > 0)) return null;
     const brok = seg === "DELIVERY"
       ? 0
       : (seg === "OPTIONS" ? brokeragePerOrder * 2 : Math.min(brokeragePerOrder, buyVal * 0.0003) + Math.min(brokeragePerOrder, sellVal * 0.0003));
@@ -2288,10 +2313,19 @@ const PortfolioDayTrade = (() => {
     const side = String(params.side || "LONG").toUpperCase();
     const atr = Number(params.atr);
     const atrMult = Number(params.atrMult ?? 2);
-    const lotSize = Math.max(1, Math.floor(Number(params.lotSize) || 1));
+    const lotSize = Number(params.lotSize ?? 1);
     const maxPosPct = Number(params.maxPositionPct ?? 25);
-    const tick = Number(params.tickSize) || 0.05;
+    const tick = Number(params.tickSize ?? 0.05);
     const snapTick = v => Math.round(v / tick) * tick;
+
+    if (!["LONG", "SHORT"].includes(side) ||
+        ![capital, riskPct, entry, atrMult, lotSize, maxPosPct, tick].every(Number.isFinite) ||
+        !(capital > 0) || !(riskPct > 0 && riskPct <= 100) || !(entry > 0) ||
+        !Number.isInteger(lotSize) || lotSize < 1 ||
+        !(maxPosPct > 0 && maxPosPct <= 100) || !(tick > 0) ||
+        !(atrMult > 0)) {
+      return { available: false, reason: "Invalid inputs: provide LONG/SHORT, positive capital and entry, riskPct between 0 and 100, positive ATR multiplier/tick size, integer lot size, and maxPositionPct between 0 and 100." };
+    }
 
     let stop = Number(params.stopLoss);
     if (!Number.isFinite(stop) && Number.isFinite(atr) && atr > 0 && Number.isFinite(entry)) {
@@ -2300,8 +2334,9 @@ const PortfolioDayTrade = (() => {
     if (!(capital > 0) || !(riskPct > 0) || !(entry > 0) || !Number.isFinite(stop) || stop === entry) {
       return { available: false, reason: "Provide positive capital, riskPct, entryPrice, and valid stopLoss (or atr)." };
     }
-    if ((side === "LONG" && stop >= entry) || (side === "SHORT" && stop <= entry)) {
-      return { available: false, reason: `Stop loss (${stop}) is on the wrong side of entry (${entry}) for a ${side} trade.` };
+    stop = snapTick(stop);
+    if (!Number.isFinite(stop) || (side === "LONG" && stop >= entry) || (side === "SHORT" && stop <= entry)) {
+      return { available: false, reason: `Stop loss (${stop}) is on the wrong side of entry (${entry}) for a ${side} trade after tick-size rounding.` };
     }
 
     const riskAmount = capital * (riskPct / 100);
@@ -2311,6 +2346,9 @@ const PortfolioDayTrade = (() => {
     const rawQty = Math.floor(riskAmount / riskPerUnit);
     const cappedQty = params.allowLeverage ? rawQty : Math.min(rawQty, maxAffordableQty, maxByCap);
     const qty = Math.floor(cappedQty / lotSize) * lotSize;
+    if (!(qty >= lotSize)) {
+      return { available: false, reason: "Risk budget and capital limits cannot fund one complete lot at the supplied stop distance." };
+    }
     const posValue = qty * entry;
     const actualRisk = qty * riskPerUnit;
 
@@ -2322,7 +2360,7 @@ const PortfolioDayTrade = (() => {
       available: true,
       side,
       entryPrice: round(entry, 4),
-      stopLoss: round(snapTick(stop), 4),
+      stopLoss: round(stop, 4),
       riskPerUnit: round(riskPerUnit, 4),
       riskBudget: round(riskAmount),
       lotSize,
@@ -2353,24 +2391,30 @@ const PortfolioDayTrade = (() => {
     trades.forEach((tr, idx) => {
       if (!tr) return;
       const sortT = parseCandleTime(tr.exitDate || tr.date || tr.entryDate || 0);
-      const hasPnl = tr.pnl !== undefined && tr.pnl !== null && Number.isFinite(Number(tr.pnl));
+      const hasPnl = tr.pnl !== undefined && tr.pnl !== null && tr.pnl !== "";
       let gross, fees, net;
+      const feeSupplied = tr.fees !== undefined && tr.fees !== null && tr.fees !== "";
+      fees = feeSupplied ? Number(tr.fees) : 0;
+      if (feeSupplied && (!Number.isFinite(fees) || fees < 0)) return;
       if (hasPnl) {
         net = Number(tr.pnl);
-        fees = Number.isFinite(Number(tr.fees)) ? Number(tr.fees) : 0;
+        if (!Number.isFinite(net)) return;
         gross = net + fees;
       } else {
-        const entry = Number(tr.entryPrice), exit = Number(tr.exitPrice), qty = Number(tr.qty || tr.quantity || 1);
-        const dir = String(tr.side || "LONG").toUpperCase() === "SHORT" ? -1 : 1;
-        if (!Number.isFinite(entry) || !Number.isFinite(exit) || !(qty > 0)) return;
-        gross = (exit - entry) * dir * qty;
-        fees = Number.isFinite(Number(tr.fees))
-          ? Number(tr.fees)
-          : (options.estimateCharges !== false
-              ? estimateIndiaCharges(entry, exit, qty, tr.segment || tr.type || "INTRADAY", options.brokeragePerOrder ?? 20)
-              : 0);
+        const entry = Number(tr.entryPrice), exit = Number(tr.exitPrice);
+        const qtyRaw = tr.qty ?? tr.quantity ?? 1;
+        const qty = Number(qtyRaw);
+        const side = String(tr.side || "LONG").toUpperCase();
+        if (!Number.isFinite(entry) || !Number.isFinite(exit) || !(entry > 0) || !(exit > 0) ||
+            !Number.isFinite(qty) || !(qty > 0) || !["LONG", "SHORT"].includes(side)) return;
+        gross = (exit - entry) * (side === "SHORT" ? -1 : 1) * qty;
+        if (!feeSupplied && options.estimateCharges !== false) {
+          fees = estimateIndiaCharges(entry, exit, qty, tr.segment || tr.type || "INTRADAY", options.brokeragePerOrder ?? 20);
+          if (fees == null) return;
+        }
         net = gross - fees;
       }
+      if (![gross, fees, net].every(Number.isFinite) || fees < 0) return;
       parsed.push({ idx, t: Number.isFinite(sortT) ? sortT : idx, gross, fees, net });
     });
 
@@ -2383,7 +2427,9 @@ const PortfolioDayTrade = (() => {
     const totalCharges = parsed.reduce((s, x) => s + x.fees, 0);
     const netWinSum = wins.reduce((s, x) => s + x.net, 0);
     const netLossSum = Math.abs(losses.reduce((s, x) => s + x.net, 0));
-    const netPnl = netWinSum - netLossSum;
+    const grossWins = parsed.filter(x => x.gross > 0).reduce((s, x) => s + x.gross, 0);
+    const grossLosses = Math.abs(parsed.filter(x => x.gross < 0).reduce((s, x) => s + x.gross, 0));
+    const netPnl = parsed.reduce((s, x) => s + x.net, 0);
     const winRate = wins.length / parsed.length;
     const avgWin = wins.length ? netWinSum / wins.length : 0;
     const avgLoss = losses.length ? netLossSum / losses.length : 0;
@@ -2408,8 +2454,10 @@ const PortfolioDayTrade = (() => {
       winRatePct: round(winRate * 100),
       grossPnl: round(grossPnl),
       totalCharges: round(totalCharges),
-      grossProfit: round(netWinSum),
-      grossLoss: round(netLossSum),
+      grossProfit: round(grossWins),
+      grossLoss: round(grossLosses),
+      netProfit: round(netWinSum),
+      netLoss: round(netLossSum),
       netPnl: round(netPnl),
       returnOnCapitalPct: startingCapital > 0 ? round((netPnl / startingCapital) * 100) : null,
       profitFactor: netLossSum > 0 ? round(netWinSum / netLossSum, 2) : null,
