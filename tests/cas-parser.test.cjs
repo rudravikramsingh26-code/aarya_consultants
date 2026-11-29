@@ -103,6 +103,13 @@ test("parses multiple holdings without mixing their rows", async () => {
   assert.equal(Array.from(rows, x => x.invested).join("|"), "50000|20000");
 });
 
+test("parses multiple holdings printed on the same extracted PDF line", async () => {
+  const rows = await parse("HDFC Flexi Cap Fund INF204K01AB1 Folio No: 123456 50000 500 01-Jan-2026 100 50000 SBI Bluechip Fund INF879O01027 Folio No: 123457 20000 100 01-Jan-2026 200 20000");
+  assert.equal(rows.length, 2);
+  assert.equal(Array.from(rows, x => x.name).join("|"), "HDFC Flexi Cap Fund|SBI Bluechip Fund");
+  assert.equal(Array.from(rows, x => x.folio).join("|"), "123456|123457");
+});
+
 test("deduplicates repeated folio and ISIN pairs", async () => {
   const row = "HDFC Flexi Cap Fund INF204K01AB1 Folio No: 123456 50000 500 01-Jan-2026 100 50000";
   const rows = await parse(row + "\n" + row);
