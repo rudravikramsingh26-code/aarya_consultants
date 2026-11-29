@@ -1035,7 +1035,7 @@
           } else if (previous && previous.line === hit.line) {
             const line = lines[hit.line];
             const beforeCurrent = line.slice(0, hit.index || 0);
-            const priorDates = [...beforeCurrent.matchAll(new RegExp(dateRe.source, dateRe.flags))];
+            const priorDates = [...beforeCurrent.matchAll(new RegExp(dateRe.source, dateRe.flags.includes("g") ? dateRe.flags : dateRe.flags + "g"))];
             const priorDate = priorDates[priorDates.length - 1];
             const from = priorDate ? (priorDate.index || 0) + priorDate[0].length :
               (previous.index || 0) + previous.isin.length;
