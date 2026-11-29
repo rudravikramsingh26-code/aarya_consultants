@@ -1710,44 +1710,65 @@ Return a JSON array of objects:
       }
 
       async function enrichWithLiveNav(holdings) {
-        if (!holdings || holdings.length === 0) return;
-
-        holdings.forEach(h => {
-          const u = parseFloat(h.units) || 0;
-          const n = parseFloat(h.nav) || 0;
-          let v = parseFloat(h.value) || 0;
-          if (v <= 0 && u > 0 && n > 0) {
-            h.value = Math.round(u * n * 100) / 100;
-          }
-          h.statementValue = h.value;
-          if (!h.invested) h.invested = 0;
+        if (!Array.isArray(holdings) || !holdings.length) return;
+        const originalValues = new Map();
+        holdings.forEach((h, i) => {
+          originalValues.set(i, Number(h.value) || 0);
+          if (!(Number(h.invested) > 0)) h.invested = 0;
+          h.statementValue = Number(h.value) || 0;
+          h.navStatus = "Statement NAV — live refresh pending";
         });
 
-        const navPromises = holdings.map(async (h) => {
-          try {
-            const searchResult = await searchMfApi(h.name);
-            if (!searchResult) return;
+        // Do not race a short timeout against the NAV requests. The previous
+        // 5-second Promise.race allowed slow lookups to finish after the UI
+        // rendered, leaving the old statement NAV on screen.
+        const outcomes = await Promise.allSettled(holdings.map(async (h, i) => {
+          const match = await searchMfApi(h.name);
+          if (!match || !match.schemeCode) {
+            h.navStatus = "Live NAV unavailable — scheme match not verified";
+            return;
+          }
+          const live = await getLatestNav(match.schemeCode);
+          if (!live || !(live.nav > 0) || !live.date) {
+            h.navStatus = "Live NAV unavailable — statement value retained";
+            return;
+          }
 
-            const navData = await getLatestNav(searchResult.schemeCode);
-            if (!navData) return;
+          // Reject a weak name match rather than silently using another plan/
+          // option. Plan and option must agree whenever stated in the CAS name.
+          const sourceName = String(h.name || "").toLowerCase();
+          const matchedName = String(live.fullName || match.schemeName || "").toLowerCase();
+          const hasDirect = /\\bdirect\\b/.test(sourceName);
+          const hasRegular = /\\bregular\\b/.test(sourceName);
+          const hasGrowth = /\\bgrowth\\b/.test(sourceName);
+          const hasIdcw = /\\b(idcw|dividend|payout)\\b/.test(sourceName);
+          if ((hasDirect && !/\\bdirect\\b/.test(matchedName)) ||
+              (hasRegular && !/\\bregular\\b/.test(matchedName)) ||
+              (hasGrowth && !/\\bgrowth\\b/.test(matchedName)) ||
+              (hasIdcw && !/\\b(idcw|dividend|payout)\\b/.test(matchedName))) {
+            h.navStatus = "Live NAV match rejected — plan/option mismatch";
+            return;
+          }
 
-            h.liveNav = navData.nav;
-            h.navDate = navData.date;
-            if (navData.fullName) h.amfiName = navData.fullName;
-
-            if ((!h.value || h.value <= 0) && h.units > 0 && navData.nav > 0) {
-              h.value = Math.round(h.units * navData.nav * 100) / 100;
-            }
-            if (!h.nav || h.nav <= 0) {
-              h.nav = navData.nav;
-            }
-          } catch (e) {
-            console.warn("Live NAV check skipped for:", h.name, e);
+          h.liveNav = live.nav;
+          h.nav = live.nav;                 // show the newest available NAV
+          h.navDate = live.date;            // date is scheme-specific; may lag market date
+          h.amfiName = live.fullName || match.schemeName || "";
+          h.navStatus = "Latest available NAV verified";
+          const units = Number(h.units) || 0;
+          if (units > 0) {
+            h.value = Math.round(units * live.nav * 100) / 100;
+          } else {
+            // Without units, do not invent a current valuation.
+            h.value = originalValues.get(i) || 0;
+          }
+        }));
+        outcomes.forEach((result, i) => {
+          if (result.status === "rejected") {
+            holdings[i].navStatus = "Live NAV lookup failed — statement figures retained";
+            console.warn("Live NAV lookup failed:", holdings[i].name, result.reason);
           }
         });
-
-        const timeoutPromise = new Promise(resolve => setTimeout(resolve, 5000));
-        await Promise.race([Promise.allSettled(navPromises), timeoutPromise]);
       }
 
       // Safe Live NAV Refresh with Plausibility Protection (never overwrites with unrealistic numbers)
