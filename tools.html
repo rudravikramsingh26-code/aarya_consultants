@@ -1004,7 +1004,7 @@
         const lines = String(raw || "").replace(/\r/g, "").split("\n")
           .map(v => v.replace(/[\t\u00a0]+/g, " ").replace(/\s{2,}/g, " ").trim())
           .filter(Boolean);
-        const isinRe = /\b(IN[A-Z0-9]{10})\b/gi;
+        // KFintech folios may append /O directly before the ISIN (…/OINF…).\n        const isinRe = /(IN[A-Z0-9]{10})\\b/gi;
         const dateRe = /\b(?:\d{1,2}[-/ ](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[-/ ]\d{2,4}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4})\b/i;
         // Grouped Indian/Western amounts OR ungrouped integers; keep long
         // integers intact (the previous expression split 50000 into 500 + 00).
@@ -1092,12 +1092,16 @@
             .replace(/[|,:;]+/g, " ")
             .replace(/\s+/g, " ")
             .trim();
-          const nameCandidates = [cleanName(beforeIsin), cleanName(afterIsinBeforeDate)]
-            .filter(v => v.length >= 5 && /[A-Za-z]/.test(v))
-            .filter(v => !/^(total|grand total|subtotal|statement|investor|folio|scheme name)$/i.test(v))
-            .filter(v => !NOISE_BLACKLIST.some(noise => v.toLowerCase().includes(noise)));
-          nameCandidates.sort((x, y) => y.replace(/[^A-Za-z]/g, "").length - x.replace(/[^A-Za-z]/g, "").length);
-          const name = nameCandidates[0] || "";
+          const isSchemeCandidate = v => v.length >= 5 && /[A-Za-z]{3}/.test(v) &&
+            !/^(total|grand total|subtotal|statement|investor|folio|scheme name)$/i.test(v) &&
+            !/(?:scheme name|folio no|registrar|cost value|unit balance|nav date|market value|\(inr\))/i.test(v) &&
+            !NOISE_BLACKLIST.some(noise => v.toLowerCase().includes(noise));
+          const beforeName = cleanName(beforeIsin);
+          const afterName = cleanName(afterIsinBeforeDate);
+          // In CAMS/KFintech table exports the scheme usually follows the ISIN.
+          // Prefer that cell; fall back to the preceding cell for alternate layouts.
+          const name = isSchemeCandidate(afterName) ? afterName :
+            (isSchemeCandidate(beforeName) ? beforeName : "");
           if (!name) continue;
 
           // Read the two final numeric fields before the NAV date as cost and
