@@ -999,81 +999,136 @@
       // Local CAS parser: row-oriented CAMS/KFintech extraction.
       // Keeps folios distinct and never invents invested/current values.
       async function parseCasTextPrecision(raw) {
-        // Accept both single-line and wrapped CAS rows. The old parser required
-        // folio + ISIN on the same PDF text line, which fails on many valid PDFs.
-        const lines = String(raw || "").split(/\r?\n/)
+        // Rebuild one CAS summary row around each ISIN. CAMS/KFintech exports
+        // vary in column order, line wrapping and date/number formatting.
+        const lines = String(raw || "").replace(/\r/g, "").split("\n")
           .map(v => v.replace(/[\t\u00a0]+/g, " ").replace(/\s{2,}/g, " ").trim())
           .filter(Boolean);
         const isinRe = /\b(IN[A-Z0-9]{10})\b/gi;
-        const folioRe = /(?:^|[\s|])([0-9]{4,12}(?:\/[A-Z0-9-]{1,8})?)(?=$|[\s|])/i;
-        const dateRe = /\b\d{1,2}[-/ ](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[-/ ]\d{2,4}\b/i;
-        const numberRe = /(?:₹|INR|Rs\.?\s*)?([0-9]{1,3}(?:,[0-9]{2,3})*(?:\.\d{1,4})?|[0-9]+\.\d{1,4})/g;
-        const toNum = v => {
+        const dateRe = /\b(?:\d{1,2}[-/ ](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[-/ ]\d{2,4}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4})\b/i;
+        // Grouped Indian/Western amounts OR ungrouped integers; keep long
+        // integers intact (the previous expression split 50000 into 500 + 00).
+        const numberRe = /(?:₹|INR|Rs\.?\s*)?((?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d{1,6})?)/gi;
+        const parseNum = v => {
           const n = Number(String(v || "").replace(/,/g, ""));
           return Number.isFinite(n) ? n : 0;
         };
-        const isinLines = [];
+        const isinHits = [];
         for (let i = 0; i < lines.length; i++) {
-          const matches = [...lines[i].matchAll(isinRe)];
-          for (const m of matches) isinLines.push({ line: i, isin: m[1].toUpperCase(), index: m.index || 0 });
-        }
-        const records = [];
-        for (let k = 0; k < isinLines.length; k++) {
-          const hit = isinLines[k];
-          const next = isinLines[k + 1];
-          // Folio may be on the same line as the ISIN or on either of the
-          // preceding two lines after PDF column extraction / OCR wrapping.
-          let folio = "";
-          let rowStartLine = hit.line;
-          for (let j = hit.line; j >= Math.max(0, hit.line - 2); j--) {
-            const prefix = j === hit.line ? lines[j].slice(0, hit.index) : lines[j];
-            const fm = prefix.match(folioRe);
-            if (fm) { folio = fm[1]; rowStartLine = j; break; }
+          for (const m of lines[i].matchAll(isinRe)) {
+            isinHits.push({ line: i, isin: m[1].toUpperCase(), index: m.index || 0 });
           }
-          if (!folio) continue;
-          const rowEndLine = next ? next.line : Math.min(lines.length, hit.line + 9);
-          const block = lines.slice(rowStartLine, rowEndLine).join(" ");
-          records.push({ block, folio, isin: hit.isin });
         }
 
-        const holdings = [];
-        const seen = new Set();
-        for (const record of records) {
-          const block = record.block.replace(/\s+/g, " ").trim();
+        const records = [];
+        for (let k = 0; k < isinHits.length; k++) {
+          const hit = isinHits[k];
+          const next = isinHits[k + 1];
+          const previous = isinHits[k - 1];
+          let block = "";
+          if (next && next.line === hit.line) {
+            // Multiple holdings can be printed on one extracted PDF line.
+            // Keep the current ISIN inside its own bounded row segment.
+            const line = lines[hit.line];
+            const from = previous && previous.line === hit.line ? (hit.index || 0) : 0;
+            block = line.slice(from, next.index).trim();
+          } else if (previous && previous.line === hit.line) {
+            const line = lines[hit.line];
+            const beforeCurrent = line.slice(0, hit.index || 0);
+            const priorDates = [...beforeCurrent.matchAll(new RegExp(dateRe.source, dateRe.flags.includes("g") ? dateRe.flags : dateRe.flags + "g"))];
+            const priorDate = priorDates[priorDates.length - 1];
+            const from = priorDate ? (priorDate.index || 0) + priorDate[0].length :
+              (previous.index || 0) + previous.isin.length;
+            block = line.slice(from, next && next.line === hit.line ? next.index : line.length).trim();
+            if (next && next.line > hit.line) {
+              block += " " + lines.slice(hit.line + 1, next.line).join(" ");
+            }
+          } else {
+            const startLine = Math.max(previous ? previous.line + 1 : 0, hit.line - 2);
+            const endLine = next ? next.line : Math.min(lines.length, hit.line + 10);
+            block = lines.slice(startLine, endLine).join(" ").replace(/\s+/g, " ").trim();
+            if (next && next.line === hit.line) block = lines[hit.line].slice(0, next.index).trim();
+          }
+          const isinAt = block.indexOf(hit.isin);
+          if (isinAt < 0) continue;
+
           const dateMatch = block.match(dateRe);
           if (!dateMatch) continue;
-          const isinAt = block.indexOf(record.isin);
-          const dateAt = block.indexOf(dateMatch[0]);
-          if (isinAt < 0 || dateAt <= isinAt) continue;
+          const dateAt = dateMatch.index || 0;
+          if (dateAt <= isinAt) continue;
+          const beforeIsin = block.slice(0, isinAt);
+          const afterIsinBeforeDate = block.slice(isinAt + hit.isin.length, dateAt);
 
-          const beforeDate = block.slice(isinAt + record.isin.length, dateAt);
+          // Prefer a labelled folio. For unlabelled layouts, choose the nearest
+          // token on the side containing the scheme name, not a cost/units value.
+          const labelled = block.match(/\b(?:folio|account)\s*(?:no\.?|number|#)?\s*[:#.-]?\s*([0-9]{4,12}(?:\/[A-Z0-9-]{1,8})?)\b/i);
+          let folio = labelled ? labelled[1] : "";
+          if (!folio) {
+            const candidates = [];
+            const folioTokenRe = /\b\d{4,12}(?:\/[A-Z0-9-]{1,8})?\b/g;
+            for (const m of block.matchAll(folioTokenRe)) {
+              const token = m[0];
+              if (/^(19|20)\d{2}$/.test(token)) continue;
+              candidates.push({ token, index: m.index || 0, distance: Math.abs((m.index || 0) - isinAt) });
+            }
+            const hasNameBefore = /[A-Za-z]{3}/.test(beforeIsin);
+            const hasNameAfter = /[A-Za-z]{3}/.test(afterIsinBeforeDate);
+            const preferred = candidates.filter(c => hasNameBefore && !hasNameAfter ? c.index < isinAt :
+              hasNameAfter && !hasNameBefore ? c.index > isinAt : true);
+            const pool = preferred.length ? preferred : candidates;
+            pool.sort((x, y) => x.distance - y.distance);
+            folio = pool.length ? pool[0].token : "";
+          }
+          if (!folio) continue;
+
+          const cleanName = value => String(value || "")
+            .replace(/\b(?:folio|account)\s*(?:no\.?|number|#)?\s*[:#.-]?\s*/ig, " ")
+            .replace(/\bISIN\s*[:#.-]?/ig, " ")
+            .replace(/\b(?:cost value|closing unit balance|unit balance|nav date|market value|current value|total value|units|nav|value)\b/ig, " ")
+            .split(folio).join(" ")
+            .replace(new RegExp(hit.isin, "ig"), " ")
+            .replace(dateRe, " ")
+            .replace(numberRe, " ")
+            .replace(/[|,:;]+/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+          const nameCandidates = [cleanName(beforeIsin), cleanName(afterIsinBeforeDate)]
+            .filter(v => v.length >= 5 && /[A-Za-z]/.test(v))
+            .filter(v => !/^(total|grand total|subtotal|statement|investor|folio|scheme name)$/i.test(v))
+            .filter(v => !NOISE_BLACKLIST.some(noise => v.toLowerCase().includes(noise)));
+          nameCandidates.sort((x, y) => y.replace(/[^A-Za-z]/g, "").length - x.replace(/[^A-Za-z]/g, "").length);
+          const name = nameCandidates[0] || "";
+          if (!name) continue;
+
+          // Read the two final numeric fields before the NAV date as cost and
+          // closing units. Remove the folio first so it cannot shift the fields.
+          const preDate = block.slice(0, dateAt).replace(hit.isin, " ").replace(folio, " ");
+          const beforeNumbers = [...preDate.matchAll(numberRe)].map(m => parseNum(m[1])).filter(n => n > 0);
           const afterDate = block.slice(dateAt + dateMatch[0].length);
-          const beforeNumbers = [...beforeDate.matchAll(numberRe)].map(m => toNum(m[1]));
-          const afterNumbers = [...afterDate.matchAll(numberRe)].map(m => toNum(m[1])).filter(n => n > 0);
+          const afterNumbers = [...afterDate.matchAll(numberRe)].map(m => parseNum(m[1])).filter(n => n > 0);
           if (beforeNumbers.length < 2 || afterNumbers.length < 2) continue;
 
-          // CAS summary row order: scheme / cost / closing units / NAV date / NAV / value.
           const invested = beforeNumbers[beforeNumbers.length - 2];
           const units = beforeNumbers[beforeNumbers.length - 1];
           const nav = afterNumbers[0];
           const value = afterNumbers[1];
           if (!(invested > 0 && units > 0 && nav > 0 && value > 0)) continue;
 
-          const name = beforeDate.replace(numberRe, " ")
-            .replace(/^[\s|,:-]+|[\s|,:-]+$/g, "").replace(/\s+/g, " ").trim();
-          if (name.length < 5 || !/[A-Za-z]/.test(name) ||
-              /^(total|grand total|subtotal|statement|investor|folio|scheme name)$/i.test(name) ||
-              NOISE_BLACKLIST.some(noise => name.toLowerCase().includes(noise))) continue;
-
-          const key = record.folio + "|" + record.isin;
-          if (seen.has(key)) continue;
-          seen.add(key);
-          holdings.push({
-            name, folio: record.folio, isin: record.isin,
-            value, invested, units, nav, navDate: dateMatch[0],
+          records.push({
+            name, folio, isin: hit.isin, value, invested, units, nav,
+            navDate: dateMatch[0],
             category: classifyFundSmart(name),
             dataQuality: "Pending independent validation"
           });
+        }
+
+        const holdings = [];
+        const seen = new Set();
+        for (const h of records) {
+          const key = h.folio + "|" + h.isin;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          holdings.push(h);
         }
         return holdings;
       }
