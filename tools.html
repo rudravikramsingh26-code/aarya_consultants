@@ -192,7 +192,7 @@
               </div>
               <h2 style="margin: 0 0 6px 0; font-family: var(--font-display, 'Manrope', sans-serif); font-size: 24px; font-weight: 800; color: #081b45;">Portfolio Statement Analyzer</h2>
               <p style="margin: 0; color: #546478; font-size: 14px; line-height: 1.55;">
-                Upload your CAMS or KFintech CAS Statement (<strong>PDF up to 50 pages</strong> or <strong>up to 50 photos/screenshots</strong>). Processes <strong>100% free directly on your local computer hardware</strong> (PDF.js + in-browser OCR) with complete privacy, with statement values retained; optional live NAV lookup is a separate internet-based check.
+                Upload clear photos or screenshots of your CAMS / KFintech mutual-fund statement. <strong>Photo upload is the primary workflow</strong> (JPG, JPEG, PNG, WEBP; up to 50 images). PDF remains optional. Photos are read locally in your browser; uncertain values should be reviewed.
               </p>
             </div>
           </div>
@@ -225,10 +225,10 @@
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
           </svg>
           <p style="margin: 0 0 4px 0; font-size: 16px; font-weight: 700; color: #081b45;">
-            Click to upload or drag & drop CAMS / KFintech Statement
+            Add statement photos or screenshots (primary)
           </p>
           <p style="margin: 0 0 10px 0; font-size: 13px; color: #64748b;">
-            Supports <b>PDF (up to 50 pages)</b> or <b>PNG / JPG / WEBP images (up to 50 screenshots/photos)</b>
+            Best results: clear, straight, well-lit <b>JPG / JPEG / PNG / WEBP photos</b> (up to 50 images). PDF is optional.
           </p>
           <div style="display: inline-flex; gap: 8px; flex-wrap: wrap; justify-content: center;">
             <span style="font-size: 11.5px; background: #e2e8f0; color: #334155; padding: 3px 8px; border-radius: 6px;">CAMS e-CAS PDF</span>
@@ -623,15 +623,18 @@
       async function handleIncomingFiles(files) {
         if (!files || !files.length) return;
 
-        const pdfFile = files.find(f => f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf"));
-        if (pdfFile) {
-          await loadPdfFile(pdfFile);
+        const pdfFiles = files.filter(f => f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf"));
+        const imageFiles = files.filter(f => f.type.startsWith("image/") || /\\.(png|jpe?g|webp|heic|heif)$/i.test(f.name));
+        // Photos are primary: do not silently discard them if a PDF is selected too.
+        if (imageFiles.length) {
+          if (pdfFiles.length) alert("Your photos will be loaded first. Upload the optional PDF separately if needed.");
+        } else if (pdfFiles.length) {
+          await loadPdfFile(pdfFiles[0]);
           return;
         }
 
-        const imageFiles = files.filter(f => f.type.startsWith("image/") || /\.(png|jpe?g|webp)$/i.test(f.name));
         if (imageFiles.length === 0) {
-          alert("Please upload a PDF mutual fund statement or image files (PNG, JPG, JPEG, WEBP).");
+          alert("Please upload statement photos (JPG, JPEG, PNG or WEBP). PDF is optional.");
           return;
         }
 
@@ -669,6 +672,30 @@
           reader.onload = e => resolve(e.target.result);
           reader.onerror = err => reject(err);
           reader.readAsDataURL(file);
+        });
+      }
+
+      async function preparePhotoForOcr(file) {
+        const dataUrl = await readFileAsDataUrl(file);
+        return new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => {
+            // Decode the original phone photo, preserve the whole page and improve text contrast.
+            const longest = Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height);
+            const scale = Math.min(2, 3600 / Math.max(longest, 1));
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.max(1, Math.round((img.naturalWidth || img.width) * scale));
+            canvas.height = Math.max(1, Math.round((img.naturalHeight || img.height) * scale));
+            const ctx = canvas.getContext("2d", { willReadFrequently: true });
+            if (!ctx) return reject(new Error("Could not prepare this photo for OCR."));
+            ctx.fillStyle = "#fff";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.filter = "grayscale(1) contrast(1.12)";
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas);
+          };
+          img.onerror = () => reject(new Error("This photo format could not be opened. Please use JPG or PNG."));
+          img.src = dataUrl;
         });
       }
 
@@ -887,7 +914,7 @@
           let pageText = !forceOcr && pageObj.text && pageObj.text.length > 30 ? pageObj.text : "";
 
           if (!pageText) {
-            statusText.innerText = "Local OCR agent: reading page " + (i + 1) + " of " + total + "...";
+            statusText.innerText = "Local photo OCR agent: reading image " + (i + 1) + " of " + total + "...";
             if (!window.Tesseract || typeof Tesseract.recognize !== "function") {
               throw new Error("Local OCR engine is unavailable. Reload the page with an internet connection to load its OCR library.");
             }
@@ -907,8 +934,8 @@
               await pdfPage.render({ canvasContext: highResContext, viewport }).promise;
               ocrSource = highResCanvas;
             } else if (pageObj.fileRef) {
-              // Keep original image resolution for OCR instead of the reduced gallery copy.
-              ocrSource = await readFileAsDataUrl(pageObj.fileRef);
+              // OCR the original photo, never the compressed gallery thumbnail.
+              ocrSource = await preparePhotoForOcr(pageObj.fileRef);
             }
             const result = await Tesseract.recognize(ocrSource, "eng", {
               logger: m => {
@@ -922,6 +949,10 @@
             if (highResCanvas) {
               highResCanvas.width = 0;
               highResCanvas.height = 0;
+            }
+            if (ocrSource && ocrSource.tagName === "CANVAS") {
+              ocrSource.width = 0;
+              ocrSource.height = 0;
             }
             pageText = result && result.data ? (result.data.text || "") : "";
             if (pageText) pageObj.ocrText = pageText;
