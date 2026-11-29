@@ -1689,7 +1689,8 @@ Return a JSON array of objects:
               const body = await resp.json();
               const d = body.data || {};
               if (Number(d.nav) > 0 && d.navDate) {
-                return { nav: Number(d.nav), date: d.navDate, category: d.category || null, fullName: d.name || null, source: "AMFI daily NAV feed" };
+                const ageDays = Math.floor((Date.now() - new Date(d.navDate + "T23:59:59").getTime()) / 86400000);
+                return { nav: Number(d.nav), date: d.navDate, stale: ageDays > 7, category: d.category || null, fullName: d.name || null, source: "AMFI daily NAV feed" };
               }
             }
           } catch (e) { console.warn("AMFI daily NAV feed failed:", e); }
@@ -1700,7 +1701,9 @@ Return a JSON array of objects:
           if (!resp.ok) return null;
           const result = await resp.json();
           if (result.status === "SUCCESS" && result.data && result.data.length > 0) {
-            return { nav: parseFloat(result.data[0].nav), date: result.data[0].date, category: result.meta ? result.meta.scheme_category : null, fullName: result.meta ? result.meta.scheme_name : null, source: "MFAPI fallback" };
+            const navDate = result.data[0].date;
+            const ageDays = Math.floor((Date.now() - new Date(navDate + "T23:59:59").getTime()) / 86400000);
+            return { nav: parseFloat(result.data[0].nav), date: navDate, stale: ageDays > 7, category: result.meta ? result.meta.scheme_category : null, fullName: result.meta ? result.meta.scheme_name : null, source: "MFAPI fallback" };
           }
           return null;
         } catch (e) {
@@ -1722,6 +1725,7 @@ Return a JSON array of objects:
           if (!match || !match.schemeCode) { h.navStatus = "NAV unavailable — scheme match not verified"; return; }
           const live = await getLatestNav(match.schemeCode, match.provider);
           if (!live || !(live.nav > 0) || !live.date) { h.navStatus = "NAV unavailable — statement figures retained"; return; }
+          if (live.stale) { h.navStatus = "NAV feed is over 7 days old — statement figures retained"; h.navDate = live.date; return; }
           const sourceName = String(h.name || "").toLowerCase();
           const matchedName = String(live.fullName || match.schemeName || "").toLowerCase();
           if ((/\bdirect\b/.test(sourceName) && !/\bdirect\b/.test(matchedName)) ||
