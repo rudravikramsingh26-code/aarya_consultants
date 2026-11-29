@@ -1025,14 +1025,20 @@
           const hit = isinHits[k];
           const next = isinHits[k + 1];
           const previous = isinHits[k - 1];
-          const startLine = Math.max(previous ? previous.line + 1 : 0, hit.line - 2);
-          const endLine = next && next.line > hit.line ? next.line : Math.min(lines.length, hit.line + 10);
-          let block = lines.slice(startLine, endLine).join(" ").replace(/\s+/g, " ").trim();
+          let block = "";
           if (previous && previous.line === hit.line) {
             const line = lines[hit.line];
             const from = (previous.index || 0) + previous.isin.length;
             const to = next && next.line === hit.line ? next.index : line.length;
             block = line.slice(from, to).trim();
+            if (next && next.line > hit.line) {
+              block += " " + lines.slice(hit.line + 1, next.line).join(" ");
+            }
+          } else {
+            const startLine = Math.max(previous ? previous.line + 1 : 0, hit.line - 2);
+            const endLine = next ? next.line : Math.min(lines.length, hit.line + 10);
+            block = lines.slice(startLine, endLine).join(" ").replace(/\s+/g, " ").trim();
+            if (next && next.line === hit.line) block = lines[hit.line].slice(0, next.index).trim();
           }
           const isinAt = block.indexOf(hit.isin);
           if (isinAt < 0) continue;
@@ -1065,9 +1071,6 @@
             folio = pool.length ? pool[0].token : "";
           }
           if (!folio) continue;
-          if (!dateMatch) continue;
-          const dateAt = dateMatch.index || 0;
-          if (dateAt <= isinAt) continue;
 
           const cleanName = value => String(value || "")
             .replace(/\b(?:folio|account)\s*(?:no\.?|number|#)?\s*[:#.-]?\s*/ig, " ")
