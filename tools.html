@@ -891,7 +891,26 @@
             if (!window.Tesseract || typeof Tesseract.recognize !== "function") {
               throw new Error("Local OCR engine is unavailable. Reload the page with an internet connection to load its OCR library.");
             }
-            const result = await Tesseract.recognize(pageObj.dataUrl, "eng", {
+            // Re-render PDF pages at high resolution for OCR. The gallery preview is
+            // intentionally compressed; dense CAS tables need their original glyph detail.
+            let ocrSource = pageObj.dataUrl;
+            let highResCanvas = null;
+            if (pageObj.type === "pdf_page" && analyzerState.cachedPdfDoc && pageObj.pageNum) {
+              const pdfPage = await analyzerState.cachedPdfDoc.getPage(pageObj.pageNum);
+              const viewport = pdfPage.getViewport({ scale: 2.6 });
+              highResCanvas = document.createElement("canvas");
+              highResCanvas.width = Math.ceil(viewport.width);
+              highResCanvas.height = Math.ceil(viewport.height);
+              const highResContext = highResCanvas.getContext("2d", { willReadFrequently: true });
+              highResContext.fillStyle = "#ffffff";
+              highResContext.fillRect(0, 0, highResCanvas.width, highResCanvas.height);
+              await pdfPage.render({ canvasContext: highResContext, viewport }).promise;
+              ocrSource = highResCanvas;
+            } else if (pageObj.fileRef) {
+              // Keep original image resolution for OCR instead of the reduced gallery copy.
+              ocrSource = await readFileAsDataUrl(pageObj.fileRef);
+            }
+            const result = await Tesseract.recognize(ocrSource, "eng", {
               logger: m => {
                 if (m.status === "recognizing text") {
                   const p = Math.min(78, Math.round(base + m.progress * (70 / Math.max(total, 1))));
@@ -900,6 +919,10 @@
                 }
               }
             });
+            if (highResCanvas) {
+              highResCanvas.width = 0;
+              highResCanvas.height = 0;
+            }
             pageText = result && result.data ? (result.data.text || "") : "";
             if (pageText) pageObj.ocrText = pageText;
           } else {
