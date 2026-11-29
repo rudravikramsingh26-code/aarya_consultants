@@ -98,9 +98,9 @@ test("parses multiple holdings without mixing their rows", async () => {
     "SBI Bluechip Fund INF879O01027 Folio No: 123457 20000 100 01-Jan-2026 200 20000"
   ].join("\n"));
   assert.equal(rows.length, 2);
-  assert.deepEqual(rows.map(x => x.name), ["HDFC Flexi Cap Fund", "SBI Bluechip Fund"]);
-  assert.deepEqual(rows.map(x => x.folio), ["123456", "123457"]);
-  assert.deepEqual(rows.map(x => x.invested), [50000, 20000]);
+  assert.equal(Array.from(rows, x => x.name).join("|"), "HDFC Flexi Cap Fund|SBI Bluechip Fund");
+  assert.equal(Array.from(rows, x => x.folio).join("|"), "123456|123457");
+  assert.equal(Array.from(rows, x => x.invested).join("|"), "50000|20000");
 });
 
 test("deduplicates repeated folio and ISIN pairs", async () => {
