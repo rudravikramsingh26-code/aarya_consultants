@@ -1867,16 +1867,20 @@ Return a JSON array of objects:
         document.getElementById("parsed-table-container").style.display = "block";
       }
 
+      // Scheme type detection is intentionally name-based and conservative.
+      // Unknown/ambiguous labels stay unknown instead of being forced into equity.
       function classifyFundSmart(name) {
         if (!name) return "unknown";
-        const n = name.toLowerCase();
-        if (n.includes("elss") || n.includes("tax saver") || n.includes("taxsaver") || n.includes("taxshield")) return "elss";
-        if (n.includes("small cap") || n.includes("smallcap") || n.includes("micro cap")) return "small";
-        if (n.includes("mid cap") || n.includes("midcap") || n.includes("emerging equities") || n.includes("mid-cap")) return "mid";
-        if (n.includes("flexi") || n.includes("multi cap") || n.includes("multicap") || n.includes("focused") || n.includes("value fund") || n.includes("contra") || n.includes("large & mid") || n.includes("large and mid")) return "flexi";
-        if (n.includes("tech") || n.includes("pharma") || n.includes("healthcare") || n.includes("infra") || n.includes("psu") || n.includes("sector") || n.includes("thematic") || n.includes("energy") || n.includes("defense") || n.includes("defence") || n.includes("banking") || n.includes("manufacturing")) return "sectoral";
-        if (n.includes("arbitrage") || n.includes("balanced advantage") || n.includes("multi-asset") || n.includes("multi asset") || n.includes("conservative") || n.includes("aggressive hybrid") || n.includes("equity savings")) return "hybrid";
-        if (n.includes("debt") || n.includes("liquid") || n.includes("gilt") || n.includes("overnight") || n.includes("corporate bond") || n.includes("money market") || n.includes("target maturity") || n.includes("ultra short")) return "debt";
+        const n = String(name).toLowerCase().replace(/[–—]/g, "-");
+        if (/\b(elss|tax saver|taxsaver|taxshield)\b/.test(n)) return "elss";
+        if (/\b(small[- ]?cap|micro[- ]?cap)\b/.test(n)) return "small";
+        if (/\b(mid[- ]?cap|midcap|emerging equities)\b/.test(n)) return "mid";
+        if (/\b(large\s*&\s*mid|large and mid)\b/.test(n)) return "flexi";
+        if (/\b(flexi[- ]?cap|multi[- ]?cap|multicap|focused|value fund|contra fund|dividend yield)\b/.test(n)) return "flexi";
+        if (/\b(large[- ]?cap|largecap|nifty\s*50|sensex|bluechip|top\s*100|index fund|etf)\b/.test(n)) return "large";
+        if (/\b(technology|tech fund|pharma|healthcare|infra|psu|sector|thematic|energy|defen[cs]e|banking|manufacturing|consumption)\b/.test(n)) return "sectoral";
+        if (/\b(arbitrage|balanced advantage|dynamic asset allocation|multi[- ]?asset|conservative hybrid|aggressive hybrid|balanced hybrid|equity savings)\b/.test(n)) return "hybrid";
+        if (/\b(debt|liquid|gilt|overnight|corporate bond|money market|target maturity|ultra short|short duration|medium duration|long duration|low duration|floating rate|credit risk)\b/.test(n)) return "debt";
         return "unknown";
       }
 
@@ -2170,9 +2174,82 @@ Return a JSON array of objects:
       function renderFundAlternativesSection(holdings, totalVal) {
         const container = document.getElementById("funds-alternatives-container");
         if (!container) return;
-        container.innerHTML = '<div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin-bottom:18px;">' +
-          '<h4 style="margin:0 0 6px;color:#081b45;">Fund alternatives are not auto-recommended</h4>' +
-          '<p style="margin:0;color:#475569;font-size:13px;line-height:1.55;">This analyzer does not recommend switching to named funds from a statement alone. A defensible comparison needs the investor goal, time horizon, risk capacity, scheme benchmark, expense ratio, exit load, tax impact and current portfolio holdings.</p></div>';
+        const rs = n => "₹" + Math.round(n).toLocaleString("en-IN");
+        const groups = {};
+        holdings.forEach(h => {
+          const key = h.category || "unknown";
+          groups[key] = (groups[key] || 0) + (Number(h.value) || 0);
+        });
+        const pct = key => totalVal > 0 ? (groups[key] || 0) / totalVal * 100 : 0;
+        const count = key => holdings.filter(h => (h.category || "unknown") === key).length;
+        const rules = [];
+        const unknownPct = pct("unknown");
+        const equityKeys = ["large","flexi","mid","small","sectoral","elss"];
+        const equityPct = equityKeys.reduce((s,k)=>s+pct(k),0);
+        const sectorPct = pct("sectoral");
+        const midSmallPct = pct("mid") + pct("small");
+        const broadCorePct = pct("large") + pct("flexi");
+        const top = holdings.slice().sort((a,b)=>(b.value||0)-(a.value||0))[0];
+        const topPct = top && totalVal ? (top.value/totalVal*100) : 0;
+
+        if (unknownPct > 0) rules.push({
+          title:"Cannot classify part of the portfolio",
+          detail:unknownPct.toFixed(1)+"% of current value ("+rs(groups.unknown||0)+") has an unknown scheme type. No fund recommendation should be made until those scheme names are verified.",
+          action:"Verify scheme name / category"
+        });
+        if (topPct >= 35) rules.push({
+          title:"Single-scheme concentration",
+          detail:escapeHtml(top.name)+" is "+topPct.toFixed(1)+"% of the portfolio. This is a concentration flag, not proof that the fund is unsuitable. Check its mandate and underlying holdings before adding another fund.",
+          action:"Review concentration"
+        });
+        if (sectorPct >= 20) rules.push({
+          title:"Sector / thematic exposure is material",
+          detail:"Sectoral and thematic schemes represent "+sectorPct.toFixed(1)+"% of the portfolio. These are narrower mandates; check sector concentration and overlap with diversified equity funds before adding more.",
+          action:"Avoid adding a duplicate sector bet"
+        });
+        if (midSmallPct >= 50) rules.push({
+          title:"Mid- and small-cap exposure is high",
+          detail:"Mid-cap plus small-cap funds account for "+midSmallPct.toFixed(1)+"% of reported value. These categories can be more volatile. Whether to add a large-cap/index core depends on time horizon and loss capacity.",
+          action:"Evaluate a diversified core only if suitable"
+        });
+        if (equityPct >= 90 && pct("debt") === 0 && pct("hybrid") === 0) rules.push({
+          title:"Portfolio appears equity-only",
+          detail:"No debt or hybrid fund is visible in the imported holdings. This is not automatically a gap: emergency reserves, goals and other assets may be held elsewhere. Do not add debt solely to satisfy a model allocation.",
+          action:"Check total household assets and goal dates"
+        });
+        if (count("large") + count("flexi") > 1) rules.push({
+          title:"Potential diversified-equity duplication",
+          detail:"There are "+(count("large")+count("flexi"))+" large-cap/index or flexi/multi-cap holdings. Fund count does not prove overlap. Compare dated portfolio holdings and benchmark exposure before consolidating or adding another scheme.",
+          action:"Run stock-level overlap analysis"
+        });
+        const regular = holdings.filter(h => /\bregular\b/i.test(h.name||"") && !/\bdirect\b/i.test(h.name||""));
+        if (regular.length) rules.push({
+          title:"Regular-plan holdings detected",
+          detail:regular.length+" scheme(s) appear to be Regular plans. A Direct-plan comparison may be worth checking for self-directed investors, but compare actual expense ratios, distributor services, exit load, capital-gains tax and any switch costs first.",
+          action:"Compare plan costs before switching"
+        });
+        const idcw = holdings.filter(h => /\b(idcw|dividend|payout)\b/i.test(h.name||""));
+        if (idcw.length) rules.push({
+          title:"IDCW option detected",
+          detail:idcw.length+" scheme(s) appear to use an IDCW / payout option. Check whether cash flow is genuinely required and compare post-tax outcomes with Growth; do not assume IDCW is extra return.",
+          action:"Review cash-flow and tax need"
+        });
+
+        const headline = rules.length
+          ? '<p style="margin:0 0 12px;color:#334155;font-size:13px;line-height:1.55;">The engine found '+rules.length+' evidence-based review point(s) from the imported scheme names and portfolio weights. These are conditional findings, not automatic buy/sell instructions.</p>'
+          : '<p style="margin:0 0 12px;color:#334155;font-size:13px;line-height:1.55;">No material fund-category issue was detected from the available statement fields. The engine will not invent a fund recommendation just to fill this section.</p>';
+        const cards = rules.map(r =>
+          '<div style="padding:12px 0;border-top:1px solid #e2e8f0;">'+
+          '<div style="font-weight:800;color:#081b45;font-size:13px;">'+r.title+'</div>'+
+          '<p style="margin:5px 0;color:#475569;font-size:12.5px;line-height:1.55;">'+r.detail+'</p>'+
+          '<div style="font-size:11.5px;font-weight:700;color:#0f766e;">Next check: '+r.action+'</div></div>'
+        ).join("");
+        container.innerHTML = '<div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin-bottom:18px;">'+
+          '<h4 style="margin:0 0 6px;color:#081b45;">Fund suitability & recommendation engine</h4>'+
+          headline+cards+
+          '<div style="margin-top:12px;padding:12px;background:#f8fafc;border-radius:8px;color:#475569;font-size:12px;line-height:1.55;">'+
+          '<b>When will it recommend a specific fund?</b> Only after the investor profile and goal are known, the scheme category is verified, and current factsheet data can be checked for benchmark, rolling returns, downside risk, expense ratio, portfolio concentration, riskometer, exit load and tax. If reliable evidence is unavailable or the portfolio already meets the need, it will say <b>“No recommendation.”</b>'+
+          '</div></div>';
       }
 
       function renderFundAlternativesSection_legacy_DISABLED(holdings, totalVal) {
