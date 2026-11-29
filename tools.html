@@ -1034,8 +1034,12 @@
             block = line.slice(from, next.index).trim();
           } else if (previous && previous.line === hit.line) {
             const line = lines[hit.line];
-            const from = hit.index || 0;
-            block = line.slice(from).trim();
+            const beforeCurrent = line.slice(0, hit.index || 0);
+            const priorDates = [...beforeCurrent.matchAll(new RegExp(dateRe.source, dateRe.flags))];
+            const priorDate = priorDates[priorDates.length - 1];
+            const from = priorDate ? (priorDate.index || 0) + priorDate[0].length :
+              (previous.index || 0) + previous.isin.length;
+            block = line.slice(from, next && next.line === hit.line ? next.index : line.length).trim();
             if (next && next.line > hit.line) {
               block += " " + lines.slice(hit.line + 1, next.line).join(" ");
             }
