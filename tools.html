@@ -1024,14 +1024,28 @@
         for (let k = 0; k < isinHits.length; k++) {
           const hit = isinHits[k];
           const next = isinHits[k + 1];
-          const startLine = Math.max(0, hit.line - 2);
-          const endLine = next ? next.line : Math.min(lines.length, hit.line + 10);
-          const block = lines.slice(startLine, endLine).join(" ").replace(/\s+/g, " ").trim();
+          const previous = isinHits[k - 1];
+          const startLine = Math.max(previous ? previous.line + 1 : 0, hit.line - 2);
+          const endLine = next && next.line > hit.line ? next.line : Math.min(lines.length, hit.line + 10);
+          let block = lines.slice(startLine, endLine).join(" ").replace(/\s+/g, " ").trim();
+          if (previous && previous.line === hit.line) {
+            const line = lines[hit.line];
+            const from = (previous.index || 0) + previous.isin.length;
+            const to = next && next.line === hit.line ? next.index : line.length;
+            block = line.slice(from, to).trim();
+          }
           const isinAt = block.indexOf(hit.isin);
           if (isinAt < 0) continue;
 
-          // Prefer an explicitly labelled folio. Otherwise use the closest
-          // standalone 4–12 digit token near the ISIN, before or after it.
+          const dateMatch = block.match(dateRe);
+          if (!dateMatch) continue;
+          const dateAt = dateMatch.index || 0;
+          if (dateAt <= isinAt) continue;
+          const beforeIsin = block.slice(0, isinAt);
+          const afterIsinBeforeDate = block.slice(isinAt + hit.isin.length, dateAt);
+
+          // Prefer a labelled folio. For unlabelled layouts, choose the nearest
+          // token on the side containing the scheme name, not a cost/units value.
           const labelled = block.match(/\b(?:folio|account)\s*(?:no\.?|number|#)?\s*[:#.-]?\s*([0-9]{4,12}(?:\/[A-Z0-9-]{1,8})?)\b/i);
           let folio = labelled ? labelled[1] : "";
           if (!folio) {
@@ -1040,22 +1054,24 @@
             for (const m of block.matchAll(folioTokenRe)) {
               const token = m[0];
               if (/^(19|20)\d{2}$/.test(token)) continue;
-              candidates.push({ token, distance: Math.abs((m.index || 0) - isinAt) });
+              candidates.push({ token, index: m.index || 0, distance: Math.abs((m.index || 0) - isinAt) });
             }
-            candidates.sort((x, y) => x.distance - y.distance);
-            folio = candidates.length ? candidates[0].token : "";
+            const hasNameBefore = /[A-Za-z]{3}/.test(beforeIsin);
+            const hasNameAfter = /[A-Za-z]{3}/.test(afterIsinBeforeDate);
+            const preferred = candidates.filter(c => hasNameBefore && !hasNameAfter ? c.index < isinAt :
+              hasNameAfter && !hasNameBefore ? c.index > isinAt : true);
+            const pool = preferred.length ? preferred : candidates;
+            pool.sort((x, y) => x.distance - y.distance);
+            folio = pool.length ? pool[0].token : "";
           }
           if (!folio) continue;
-
-          const dateMatch = block.match(dateRe);
           if (!dateMatch) continue;
           const dateAt = dateMatch.index || 0;
           if (dateAt <= isinAt) continue;
 
-          const beforeIsin = block.slice(0, isinAt);
-          const afterIsinBeforeDate = block.slice(isinAt + hit.isin.length, dateAt);
           const cleanName = value => String(value || "")
             .replace(/\b(?:folio|account)\s*(?:no\.?|number|#)?\s*[:#.-]?\s*/ig, " ")
+            .replace(/\b(?:cost value|closing unit balance|unit balance|nav date|market value|current value|total value|units|nav|value)\b/ig, " ")
             .split(folio).join(" ")
             .replace(new RegExp(hit.isin, "ig"), " ")
             .replace(dateRe, " ")
