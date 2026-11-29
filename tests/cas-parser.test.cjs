@@ -138,6 +138,41 @@ test("parses real CAMS/KFintech mixed statement layout from supplied page-1 imag
   assert.ok(rows.some(x => x.isin === "INF090I01239" && x.value === 180476.65));
 });
 
+test("extracts all 24 holdings from the supplied CAMS/KFintech page-one OCR layout", async () => {
+  const rowsText = [
+    "1017896287 INF209K01165 8201G - Aditya Birla Sun Life Large & Mid 112,500.000 274.738 09-Oct-2026 898.69 246,904.29 CAMS",
+    "1017896287 INF209KO1AJ8 B51 - Aditya Birla Sun Life Flexi Cap Fund - 15,000.000 12.997 09-Oct-2026 1,868.58 24,285.93 CAMS",
+    "1017896288 INF209KO1AJ8 B51 - Aditya Birla Sun Life Flexi Cap Fund - 87,500.000 108.869 09-Oct-2026 1,868.58 203,430.44 CAMS",
+    "1017914849 INF209K01165 8201G - Aditya Birla Sun Life Large & Mid 72,500.000 169.351 09-Oct-2026 898.69 152,194.05 CAMS",
+    "1017914849 INF209KO1AJ8 B51 - Aditya Birla Sun Life Flexi Cap Fund - 15,000.000 12.935 09-Oct-2026 1,868.58 24,170.08 CAMS",
+    "1017914854 INF209KO1AJ8 B51 - Aditya Birla Sun Life Flexi Cap Fund - 87,500.000 107.913 09-Oct-2026 1,868.58 201,644.07 CAMS",
+    "1017928739 INF209K01165 8201G - Aditya Birla Sun Life Large & Mid 72,500.000 168.828 09-Oct-2026 898.69 151,724.04 CAMS",
+    "1017928739 INF209KO1AJ8 B51 - Aditya Birla Sun Life Flexi Cap Fund - 15,000.000 12.795 09-Oct-2026 1,868.58 23,908.48 CAMS",
+    "1017928740 INF209KO1AJ8 B51 - Aditya Birla Sun Life Flexi Cap Fund - 87,500.000 107.588 09-Oct-2026 1,868.58 201,036.79 CAMS",
+    "1017945897 INF209K01165 8201G - Aditya Birla Sun Life Large & Mid 72,500.000 169.514 09-Oct-2026 898.69 152,340.54 CAMS",
+    "1017945897 INF209KO1AJ8 B51 - Aditya Birla Sun Life Flexi Cap Fund - 15,000.000 12.782 09-Oct-2026 1,868.58 23,884.19 CAMS",
+    "1017946432 INF209KO1AJ8 B51 - Aditya Birla Sun Life Flexi Cap Fund - 87,500.000 107.960 09-Oct-2026 1,868.58 201,731.90 CAMS",
+    "1017961289 INF209K01165 8201G - Aditya Birla Sun Life Large & Mid 75,000.000 175.243 09-Oct-2026 898.69 157,489.13 CAMS",
+    "1017961289 INF209KO1AJ8 B51 - Aditya Birla Sun Life Flexi Cap Fund - 15,000.000 13.139 09-Oct-2026 1,868.58 24,551.27 CAMS",
+    "1017961290 INF209KO1AJ8 B51 - Aditya Birla Sun Life Flexi Cap Fund - 90,000.000 111.515 09-Oct-2026 1,868.58 208,374.70 CAMS",
+    "1017987124 INF209KO1AJ8 B51 - Aditya Birla Sun Life Flexi Cap Fund - 90,000.000 111.291 09-Oct-2026 1,868.58 207,956.14 CAMS",
+    "1017987125 INF209KO1AJ8 B51 - Aditya Birla Sun Life Flexi Cap Fund - 178,094.750 98.010 09-Oct-2026 1,868.58 183,139.53 CAMS",
+    "91084710401/OINF846KA1333 128MAGPG - Axis Multi-Asset Omni FOF - 1,034,883.140 97,862.875 09-Oct-2026 10.4897 1,026,552.20 KFINTECH",
+    "91085496284/OINF846KA1333 128MAGPG - Axis Multi-Asset Omni FOF - 905,419.710 85,928.253 09-Oct-2026 10.4897 901,361.60 KFINTECH",
+    "5407690/83 INF740K01037 0167 - DSP Flexi Cap Fund - Regular Plan - 255,289.990 2,454.117 09-Oct-2026 97.587 239,489.92 CAMS",
+    "10168600/21 INF740KA1LD8 592 - DSP Healthcare Fund - Reg - Growth 170,000.000 4,270.249 09-Oct-2026 44.046 188,087.39 CAMS",
+    "20050199/0 INFO90I01239 FT1037 - Franklin India Flexi Cap Fund - 62,500.000 120.087 09-Oct-2026 1,502.8825 180,476.65 CAMS",
+    "20059255/0 INFO90I01981 FTI273 - Franklin India Focused Equity Fund 150,000.000 4,024.445 09-Oct-2026 94.1621 378,950.19 CAMS",
+    "22535291/0 INFO9OIOIEW1 FTI410 - Franklin U.S. Opportunities Equity 87,500.000 1,789.821 09-Oct-2026 96.4117 172,559.69 CAMS"
+  ].join("\n");
+  const parsed = await parse("Folio No. ISIN Scheme Name Cost Value Unit Balance NAV Date NAV Market Value Registrar\n" + rowsText);
+  assert.equal(parsed.length, 24, JSON.stringify(parsed));
+  assert.equal(parsed.reduce((sum, row) => sum + row.value, 0), 4789659.15);
+  assert.ok(parsed.some(row => row.folio === "91084710401" && row.isin === "INF846KA1333"));
+  assert.ok(parsed.some(row => row.folio === "5407690/83" && row.value === 239489.92));
+  assert.ok(parsed.every(row => row.navDate === "09-Oct-2026"));
+});
+
 test("deduplicates repeated folio and ISIN pairs", async () => {
   const row = "HDFC Flexi Cap Fund INF204K01AB1 Folio No: 123456 50000 500 01-Jan-2026 100 50000";
   const rows = await parse(row + "\n" + row);
