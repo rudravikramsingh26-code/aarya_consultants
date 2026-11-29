@@ -1026,11 +1026,16 @@
           const next = isinHits[k + 1];
           const previous = isinHits[k - 1];
           let block = "";
-          if (previous && previous.line === hit.line) {
+          if (next && next.line === hit.line) {
+            // Multiple holdings can be printed on one extracted PDF line.
+            // Keep the current ISIN inside its own bounded row segment.
             const line = lines[hit.line];
-            const from = (previous.index || 0) + previous.isin.length;
-            const to = next && next.line === hit.line ? next.index : line.length;
-            block = line.slice(from, to).trim();
+            const from = hit.index || 0;
+            block = line.slice(from, next.index).trim();
+          } else if (previous && previous.line === hit.line) {
+            const line = lines[hit.line];
+            const from = hit.index || 0;
+            block = line.slice(from).trim();
             if (next && next.line > hit.line) {
               block += " " + lines.slice(hit.line + 1, next.line).join(" ");
             }
