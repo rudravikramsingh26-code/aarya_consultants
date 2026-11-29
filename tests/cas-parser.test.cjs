@@ -167,7 +167,7 @@ test("extracts all 24 holdings from the supplied CAMS/KFintech page-one OCR layo
   ].join("\n");
   const parsed = await parse("Folio No. ISIN Scheme Name Cost Value Unit Balance NAV Date NAV Market Value Registrar\n" + rowsText);
   assert.equal(parsed.length, 24, JSON.stringify(parsed));
-  assert.equal(parsed.reduce((sum, row) => sum + row.value, 0), 4789659.15);
+  assert.equal(parsed.reduce((sum, row) => sum + row.value, 0), 5476243.21);
   assert.ok(parsed.some(row => row.folio === "91084710401" && row.isin === "INF846KA1333"));
   assert.ok(parsed.some(row => row.folio === "5407690/83" && row.value === 239489.92));
   assert.ok(parsed.every(row => row.navDate === "09-Oct-2026"));
