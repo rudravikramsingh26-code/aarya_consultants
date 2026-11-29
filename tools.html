@@ -1004,7 +1004,8 @@
         const lines = String(raw || "").replace(/\r/g, "").split("\n")
           .map(v => v.replace(/[\t\u00a0]+/g, " ").replace(/\s{2,}/g, " ").trim())
           .filter(Boolean);
-        // KFintech folios may append /O directly before the ISIN (…/OINF…).\n        const isinRe = /(IN[A-Z0-9]{10})\\b/gi;
+        // KFintech folios may append /O directly before the ISIN (…/OINF…).
+        const isinRe = /(IN[A-Z0-9]{10})\b/gi;
         const dateRe = /\b(?:\d{1,2}[-/ ](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[-/ ]\d{2,4}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4})\b/i;
         // Grouped Indian/Western amounts OR ungrouped integers; keep long
         // integers intact (the previous expression split 50000 into 500 + 00).
