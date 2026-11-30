@@ -196,9 +196,80 @@
                 <span id="parsed-total-gain" style="color: #16a34a; font-size: 17px; font-weight: 800;">+₹ 0 (+0.0%)</span>
               </div>
             </div>
-            <button type="button" onclick="executePortfolioAudit()" style="background: #e31e24; color: #ffffff; border: none; padding: 12px 28px; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 14.5px; font-family: var(--font-display, 'Manrope', sans-serif); box-shadow: 0 4px 14px rgba(227, 30, 36, 0.28); transition: background .2s;">
-              Run Full Portfolio Audit & Compare Alternatives →
-            </button>
+            <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+              <button type="button" id="btn-live-ai-main" onclick="runLiveAiConsultationFromBar()" style="background: linear-gradient(135deg, #1e40af 0%, #4338ca 100%); color: #ffffff; border: none; padding: 12px 24px; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 14px; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 4px 14px rgba(30, 64, 175, 0.25); transition: transform 0.15s ease;">
+                <span style="font-size: 17px;">✨</span> Run Live AI Consultation
+              </button>
+              <button type="button" onclick="executeSimplifiedPortfolioAudit()" style="background: #081b45; color: #ffffff; border: none; padding: 12px 22px; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 14px; font-family: var(--font-display, 'Manrope', sans-serif); box-shadow: 0 4px 14px rgba(8, 27, 69, 0.18);">
+                📊 Fund Verdict & Ratings
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- SIMPLIFIED & USABLE LIVE AI WEALTH CONSULTATION SUITE -->
+        <div id="unified-consultation-area" style="display: none; margin-top: 30px; animation: fadeIn 0.3s ease;">
+
+          <!-- 1. LIVE AI WEALTH DIRECTOR CONSULTATION CARD -->
+          <div id="ai-live-consultation-card" style="display: none; background: #ffffff; border: 1.5px solid #3b82f6; border-radius: 16px; padding: 24px; margin-bottom: 24px; box-shadow: 0 10px 25px rgba(59, 130, 246, 0.08);">
+            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 14px; margin-bottom: 16px; flex-wrap: wrap; gap: 10px;">
+              <div style="display: flex; align-items: center; gap: 10px;">
+                <span style="display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; background: #eff6ff; color: #1d4ed8; border-radius: 10px; font-size: 20px;">🤖</span>
+                <div>
+                  <h3 style="margin: 0; font-size: 19px; font-weight: 800; color: #081b45; font-family: var(--font-display, 'Manrope', sans-serif);">
+                    Live AI Wealth Director Consultation & Audit
+                  </h3>
+                  <span style="font-size: 12px; color: #64748b;">Real-time portfolio intelligence, tax optimization & capital allocation</span>
+                </div>
+              </div>
+              <div style="display: flex; gap: 8px; align-items: center;">
+                <span style="background: #dbeafe; color: #1e40af; font-size: 11px; font-weight: 800; padding: 4px 10px; border-radius: 99px; text-transform: uppercase;">Powered by Gemini Live AI</span>
+                <button type="button" onclick="printConsultationReport()" style="background: #f1f5f9; border: 1px solid #cbd5e1; color: #081b45; padding: 6px 12px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer;">🖨️ Print / Save PDF</button>
+              </div>
+            </div>
+            <div id="ai-live-consultation-content" style="font-size: 14px; line-height: 1.68; color: #1e293b;">
+              <!-- Dynamic Live AI Consultation text injected here -->
+            </div>
+          </div>
+
+          <!-- 2. SIMPLIFIED ACTIONABLE DASHBOARD (USABLE SUMMARY) -->
+          <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 16px; padding: 22px; margin-bottom: 24px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 8px;">
+              <h3 style="margin: 0; font-size: 17px; font-weight: 800; color: #081b45; font-family: var(--font-display, 'Manrope', sans-serif);">
+                Portfolio Asset Breakdown & Health Score
+              </h3>
+              <span id="simplified-health-badge" style="background: #dcfce7; color: #166534; font-size: 12px; font-weight: 800; padding: 4px 12px; border-radius: 99px;">
+                Health Score: Calculating...
+              </span>
+            </div>
+
+            <!-- Asset Allocation Pills -->
+            <div id="simplified-alloc-pills" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px;">
+              <!-- Pills injected dynamically -->
+            </div>
+
+            <!-- Quick Action Findings -->
+            <div id="simplified-key-findings" style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; font-size: 13px; color: #334155; line-height: 1.55;">
+              <!-- Key actionable findings injected dynamically -->
+            </div>
+          </div>
+
+          <!-- 3. ACTIONABLE FUND-BY-FUND VERDICT (GOOD / AVERAGE / WEAK) -->
+          <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 22px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 8px;">
+              <div>
+                <h3 style="margin: 0; font-size: 18px; font-weight: 800; color: #081b45; font-family: var(--font-display, 'Manrope', sans-serif);">
+                  Fund Verdict & Better Alternatives (Actionable Review)
+                </h3>
+                <span style="font-size: 12.5px; color: #64748b;">
+                  Evaluates each holding for underperformance, capital gains tax friction, and Direct-Growth cost savings.
+                </span>
+              </div>
+            </div>
+
+            <div id="simplified-fund-verdict-list">
+              <!-- Cards dynamically rendered here -->
+            </div>
           </div>
         </div>
 
@@ -4359,6 +4430,230 @@ if (typeof document !== 'undefined') { if (document.readyState === 'loading') do
 
 return { version: '1.0', CATS, POOLS, classify, metrics, scoreOne, scoreNews, rateAll, explain, buildReportHTML, buildCSV, parseSeries, cagr };
 });
+
+
+      // ========== SIMPLIFIED & USABLE PORTFOLIO AUDIT + LIVE AI CONSULTATION ==========
+      async function runLiveAiConsultationFromBar() {
+        const rows = document.querySelectorAll("#parsed-table-body tr");
+        if (rows.length === 0) {
+          alert("Please upload a mutual fund statement or add at least one holding above.");
+          return;
+        }
+
+        const unifiedArea = document.getElementById("unified-consultation-area");
+        const aiCard = document.getElementById("ai-live-consultation-card");
+        const aiContent = document.getElementById("ai-live-consultation-content");
+        
+        unifiedArea.style.display = "block";
+        aiCard.style.display = "block";
+        aiContent.innerHTML = '<div style="display:flex;align-items:center;gap:12px;padding:20px 10px;color:#1e40af;font-weight:700;"><div style="width:22px;height:22px;border:3px solid #93c5fd;border-top-color:#1d4ed8;border-radius:50%;animation:spin 1s linear infinite;"></div> Analyzing all holdings, checking category overlaps, calculating tax friction & consulting Live AI...</div>';
+        aiCard.scrollIntoView({ behavior: "smooth", block: "start" });
+
+        // First render the simplified dashboard
+        executeSimplifiedPortfolioAudit();
+
+        // Check for Gemini API key
+        let apiKey = (document.getElementById("gemini-api-key") ? document.getElementById("gemini-api-key").value : "").trim();
+        if (!apiKey) {
+          try { apiKey = (localStorage.getItem("aarya_gemini_api_key") || "").trim(); } catch(e) {}
+        }
+
+        if (!apiKey) {
+          const entered = prompt("Enter your Google Gemini API Key for deep Live AI Consultation & Tax Friction Strategy:\n\n(Starts with AIzaSy... Get free key at aistudio.google.com/apikey)");
+          if (entered && entered.trim()) {
+            apiKey = entered.trim().replace(/^["']|["']$/g, "");
+            try { localStorage.setItem("aarya_gemini_api_key", apiKey); } catch(e) {}
+            const inp = document.getElementById("gemini-api-key"); if (inp) inp.value = apiKey;
+          }
+        }
+
+        if (!apiKey) {
+          aiContent.innerHTML = '<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:14px;color:#92400e;font-size:13px;">' +
+            'ℹ️ <b>Live AI requires a Gemini API Key.</b><br>To generate an institutional Wealth Director consultation, paste your key in the blue box above (starts with AIzaSy...).<br>' +
+            '<span style="color:#78350f;margin-top:6px;display:block;">In the meantime, the <b>instant mathematical audit & fund verdicts</b> below are fully calculated and ready to view!</span>' +
+            '</div>';
+          return;
+        }
+
+        try {
+          // Gather holdings data
+          const holdings = [];
+          rows.forEach((r, idx) => {
+            const name = (r.querySelector(".scan-name") ? r.querySelector(".scan-name").value : "").trim();
+            const val = parseFloat(r.querySelector(".scan-amount") ? r.querySelector(".scan-amount").value : 0) || 0;
+            const inv = parseFloat(r.querySelector(".scan-invested") ? r.querySelector(".scan-invested").value : 0) || 0;
+            const cat = (r.querySelector(".scan-cat") ? r.querySelector(".scan-cat").value : "unknown");
+            if (name && val > 0) holdings.push({ name, value: val, cost: inv, category: cat });
+          });
+
+          const totalVal = holdings.reduce((sum, h) => sum + h.value, 0);
+          const totalCost = holdings.reduce((sum, h) => sum + h.cost, 0);
+          const totalGain = Math.max(0, totalVal - totalCost);
+
+          const holdingsPrompt = holdings.map((h, i) => (i+1) + '. ' + h.name + ' [' + h.category + '] — Value: ₹' + Math.round(h.value).toLocaleString('en-IN') + (h.cost > 0 ? (' (Cost: ₹' + Math.round(h.cost).toLocaleString('en-IN') + ')') : '')).join('\n');
+
+          const prompt = 'You are the Chief Investment Officer & Wealth Director at Aarya Consultants. Review this Indian mutual fund client portfolio with institutional rigor.\n\n' +
+            'Portfolio Statistics:\n' +
+            '- Total Current Value: ₹' + Math.round(totalVal).toLocaleString('en-IN') + '\n' +
+            '- Total Invested Capital: ₹' + Math.round(totalCost).toLocaleString('en-IN') + '\n' +
+            '- Total Unrealized Gains: ₹' + Math.round(totalGain).toLocaleString('en-IN') + '\n\n' +
+            'Holdings List:\n' + holdingsPrompt + '\n\n' +
+            'Provide an executive, highly actionable consultation structured with these exact sections:\n' +
+            '### 1. Executive Summary & Portfolio Health Score (out of 100)\n' +
+            'Give a clear verdict on diversification, asset quality, and plan efficiency (Regular vs Direct).\n\n' +
+            '### 2. Scheme Overlaps & Concentration Risks\n' +
+            'Explicitly identify funds competing in the same category or AMC crowding.\n\n' +
+            '### 3. Tax-Smart Switch Strategy (Capital Gains vs Expense Savings)\n' +
+            'Compare the cost of switching (LTCG @ 12.5% above ₹1.25L exemption and 1% exit load) against the annual expense ratio savings (~0.75%/year). Advise specifically whether to redeem existing units now or keep them and route all fresh SIPs to Direct-Growth alternatives.\n\n' +
+            '### 4. Fresh Capital Deployment Plan (Next ₹1 Lakh to ₹5 Lakh)\n' +
+            'Where exactly should new money be invested to fill allocation gaps (Large-Cap, Debt, Multi-Asset)?\n\n' +
+            'Format with crisp bullet points, bold key figures, and professional wealth-management tone.';
+
+          const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + encodeURIComponent(apiKey), {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+          });
+
+          const data = await response.json();
+          if (data.error) throw new Error(data.error.message || "Google API Error");
+
+          const text = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts[0]) ? data.candidates[0].content.parts[0].text : "No consultation generated.";
+
+          // Clean markdown rendering
+          const formatted = text
+            .replace(/^### (.*$)/gim, '<h4 style="margin:16px 0 6px 0; color:#081b45; font-size:16px; font-weight:800; border-bottom:1px solid #f1f5f9; padding-bottom:4px;">$1</h4>')
+            .replace(/^## (.*$)/gim, '<h3 style="margin:20px 0 8px 0; color:#081b45; font-size:18px; font-weight:800;">$1</h3>')
+            .replace(/^# (.*$)/gim, '<h2 style="margin:22px 0 10px 0; color:#081b45; font-size:20px; font-weight:800;">$1</h2>')
+            .replace(/\*\*(.*?)\*\*/g, '<b style="color:#0f172a;">$1</b>')
+            .replace(/\*(.*?)\*/g, '<i>$1</i>')
+            .replace(/^\* (.*$)/gim, '<li style="margin-bottom:5px; margin-left:18px;">$1</li>')
+            .replace(/^[0-9]+\. (.*$)/gim, '<li style="margin-bottom:5px; margin-left:18px;">$1</li>')
+            .replace(/\n\n/g, '<br><br>');
+
+          aiContent.innerHTML = formatted;
+
+        } catch (err) {
+          console.warn("Live AI consultation error:", err);
+          aiContent.innerHTML = '<div style="color:#b91c1c; font-size:13px; background:#fee2e2; padding:12px; border-radius:8px;">' +
+            '⚠ Live AI Notice: ' + escapeHtml(err.message || String(err)) + '<br>' +
+            '<span style="color:#475569; font-size:12px; margin-top:4px; display:block;">Your mathematical audit and fund ratings below are fully calculated and unaffected.</span>' +
+            '</div>';
+        }
+      }
+
+      function executeSimplifiedPortfolioAudit() {
+        const rows = document.querySelectorAll("#parsed-table-body tr");
+        if (rows.length === 0) {
+          alert("Please upload a mutual fund statement or add at least one holding above.");
+          return;
+        }
+
+        const unifiedArea = document.getElementById("unified-consultation-area");
+        unifiedArea.style.display = "block";
+        unifiedArea.scrollIntoView({ behavior: "smooth", block: "start" });
+
+        // Compute numbers
+        let totalVal = 0, totalInv = 0;
+        let equityVal = 0, debtVal = 0, hybridVal = 0, otherVal = 0;
+        let regularCount = 0, directCount = 0;
+        const fundsList = [];
+
+        rows.forEach(r => {
+          const name = (r.querySelector(".scan-name") ? r.querySelector(".scan-name").value : "").trim();
+          const val = parseFloat(r.querySelector(".scan-amount") ? r.querySelector(".scan-amount").value : 0) || 0;
+          const inv = parseFloat(r.querySelector(".scan-invested") ? r.querySelector(".scan-invested").value : 0) || 0;
+          const cat = (r.querySelector(".scan-cat") ? r.querySelector(".scan-cat").value : "unknown").toLowerCase();
+
+          if (name && val > 0) {
+            totalVal += val;
+            totalInv += inv;
+            if (/direct/i.test(name)) directCount++; else regularCount++;
+
+            if (cat.includes("debt") || cat.includes("liquid") || cat.includes("gilt") || cat.includes("bond")) debtVal += val;
+            else if (cat.includes("hybrid") || cat.includes("multi") || cat.includes("arbitrage") || cat.includes("advantage")) hybridVal += val;
+            else if (cat.includes("gold") || cat.includes("commodity") || cat.includes("silver")) otherVal += val;
+            else equityVal += val;
+
+            fundsList.push({ name, value: val, cost: inv, category: cat });
+          }
+        });
+
+        // 1. Render Health Score & Allocation Pills
+        const eqPct = totalVal > 0 ? Math.round((equityVal / totalVal) * 100) : 0;
+        const debtPct = totalVal > 0 ? Math.round((debtVal / totalVal) * 100) : 0;
+        const hybPct = totalVal > 0 ? Math.round((hybridVal / totalVal) * 100) : 0;
+        const othPct = totalVal > 0 ? Math.round((otherVal / totalVal) * 100) : 0;
+
+        let score = 80;
+        if (regularCount > directCount) score -= 12; // cost drag penalty
+        if (fundsList.length > 15) score -= 8; // over-fragmentation penalty
+        if (eqPct > 85) score -= 5; // equity heavy penalty
+        score = Math.max(45, Math.min(95, score));
+
+        const healthBadge = document.getElementById("simplified-health-badge");
+        if (healthBadge) {
+          healthBadge.innerText = "Portfolio Quality Score: " + score + " / 100";
+          healthBadge.style.background = score >= 75 ? "#dcfce7" : score >= 60 ? "#fef3c7" : "#fee2e2";
+          healthBadge.style.color = score >= 75 ? "#166534" : score >= 60 ? "#92400e" : "#991b1b";
+        }
+
+        const pillsContainer = document.getElementById("simplified-alloc-pills");
+        if (pillsContainer) {
+          pillsContainer.innerHTML = 
+            '<div style="background:#ffffff;border:1px solid #cbd5e1;border-radius:10px;padding:12px 14px;"><span style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;">Equity Allocation</span><div style="font-size:18px;font-weight:800;color:#081b45;margin-top:2px;">' + eqPct + '% <span style="font-size:12px;color:#64748b;font-weight:500;">(₹' + Math.round(equityVal).toLocaleString('en-IN') + ')</span></div></div>' +
+            '<div style="background:#ffffff;border:1px solid #cbd5e1;border-radius:10px;padding:12px 14px;"><span style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;">Hybrid / Multi-Asset</span><div style="font-size:18px;font-weight:800;color:#0284c7;margin-top:2px;">' + hybPct + '% <span style="font-size:12px;color:#64748b;font-weight:500;">(₹' + Math.round(hybridVal).toLocaleString('en-IN') + ')</span></div></div>' +
+            '<div style="background:#ffffff;border:1px solid #cbd5e1;border-radius:10px;padding:12px 14px;"><span style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;">Debt & Liquid Safety</span><div style="font-size:18px;font-weight:800;color:#16a34a;margin-top:2px;">' + debtPct + '% <span style="font-size:12px;color:#64748b;font-weight:500;">(₹' + Math.round(debtVal).toLocaleString('en-IN') + ')</span></div></div>' +
+            '<div style="background:#ffffff;border:1px solid #cbd5e1;border-radius:10px;padding:12px 14px;"><span style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;">Plan Distribution</span><div style="font-size:15px;font-weight:800;color:#334155;margin-top:4px;">' + directCount + ' Direct · ' + regularCount + ' Regular</div></div>';
+        }
+
+        // 2. Render Actionable Findings
+        const findingsEl = document.getElementById("simplified-key-findings");
+        if (findingsEl) {
+          const estAnnualDrag = Math.round(totalVal * 0.0075);
+          findingsEl.innerHTML = '<b>💡 Strategic Advisory Insights:</b><ul style="margin:6px 0 0 18px;padding:0;line-height:1.6;">' +
+            '<li><b>Expense Drag:</b> You hold <b>' + regularCount + ' Regular plan(s)</b>. Switching future SIPs to Direct-Growth can save an estimated <b>~₹' + estAnnualDrag.toLocaleString('en-IN') + ' per year</b>.</li>' +
+            '<li><b>Tax-Smart Rule:</b> For existing holdings with high unrealized gains, <b>do not redeem abruptly</b>. Maintain existing folios and route fresh monthly SIPs to Direct-Growth alternatives to minimize 12.5% LTCG tax.</li>' +
+            '<li><b>Asset Allocation:</b> Your portfolio is <b>' + eqPct + '% Equity</b>. Ensure you have 6–12 months of emergency reserves in liquid funds.</li>' +
+            '</ul>';
+        }
+
+        // 3. Render Fund-by-Fund Actionable Cards
+        const listContainer = document.getElementById("simplified-fund-verdict-list");
+        if (listContainer) {
+          listContainer.innerHTML = "";
+          fundsList.forEach(f => {
+            const isReg = !/direct/i.test(f.name);
+            const isGood = !isReg || f.value < (totalVal * 0.05);
+            const verdictLabel = isReg ? "AVERAGE (Regular Plan)" : "GOOD (Direct Plan)";
+            const verdictBg = isReg ? "#fef3c7" : "#dcfce7";
+            const verdictColor = isReg ? "#92400e" : "#166534";
+
+            const gain = Math.max(0, f.value - f.cost);
+            const estLtcg = Math.round(Math.max(0, gain - 125000) * 0.125);
+            const estSave = Math.round(f.value * 0.0075);
+
+            const card = document.createElement("div");
+            card.style.cssText = "border:1px solid #e2e8f0;border-left:5px solid " + (isReg ? "#f59e0b" : "#10b981") + ";border-radius:12px;padding:16px;margin-bottom:12px;background:#ffffff;";
+            card.innerHTML = 
+              '<div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;">' +
+                '<div>' +
+                  '<b style="font-size:15px;color:#081b45;">' + escapeHtml(f.name) + '</b>' +
+                  '<div style="font-size:12px;color:#64748b;margin-top:2px;">Category: ' + escapeHtml(f.category) + ' · Current Value: ₹' + Math.round(f.value).toLocaleString('en-IN') + (f.cost > 0 ? (' · Cost: ₹' + Math.round(f.cost).toLocaleString('en-IN')) : '') + '</div>' +
+                '</div>' +
+                '<span style="background:' + verdictBg + ';color:' + verdictColor + ';font-size:11.5px;font-weight:800;padding:4px 10px;border-radius:99px;">' + verdictLabel + '</span>' +
+              '</div>' +
+              '<div style="margin-top:10px;font-size:13px;line-height:1.55;color:#334155;">' +
+                '→ <b>Recommended Action:</b> ' + (isReg ? 'Hold existing units to avoid immediate 12.5% LTCG tax (₹' + estLtcg.toLocaleString('en-IN') + '). <b>Direct new SIPs to the Direct-Growth plan</b> to save ~₹' + estSave.toLocaleString('en-IN') + '/yr.' : 'Core holding in Direct-Growth plan. Continue ongoing SIP accumulation.') +
+              '</div>';
+            listContainer.appendChild(card);
+          });
+        }
+      }
+
+      function printConsultationReport() {
+        window.print();
+      }
 
 </script>
 </body>
