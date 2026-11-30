@@ -1,0 +1,73 @@
+<!-- Portfolio Intelligence: deterministic analysis engine (PIE) + optional local-LLM narration -->
+<style>
+#portfolio-intelligence{margin:28px auto;max-width:1280px;padding:22px;border:1px solid #cbd5e1;border-radius:16px;background:#fff;color:#0f172a;font-family:inherit;box-sizing:border-box}
+#portfolio-intelligence *{box-sizing:border-box}
+#portfolio-intelligence h2{margin:0 0 4px;font-size:22px}
+#portfolio-intelligence h3{margin:22px 0 8px;font-size:16px}
+#portfolio-intelligence .pie-muted{color:#64748b;font-size:13px;line-height:1.55}
+#portfolio-intelligence button{padding:9px 14px;border:1px solid #94a3b8;border-radius:8px;background:#f8fafc;cursor:pointer;font:inherit;font-size:13px}
+#portfolio-intelligence button.pie-primary{background:#173f70;border-color:#173f70;color:#fff;font-weight:700}
+#portfolio-intelligence button:disabled{opacity:.6;cursor:wait}
+#portfolio-intelligence select,#portfolio-intelligence input[type=text],#portfolio-intelligence textarea{padding:9px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;font-size:13px}
+.pie-badge{font-size:12px;font-weight:700;padding:6px 10px;border-radius:20px;background:#dcfce7;color:#166534;white-space:nowrap}
+.pie-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:10px;margin:14px 0}
+.pie-kpi{padding:12px;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc}
+.pie-kpi span{display:block;font-size:12px;color:#64748b}.pie-kpi b{display:block;font-size:19px;margin-top:3px}.pie-kpi small{color:#64748b;font-size:11px}
+.pie-pos{color:#166534}.pie-neg{color:#b91c1c}
+.pie-checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:8px}
+.pie-check{padding:9px 11px;border:1px solid #e2e8f0;border-radius:9px;font-size:12.5px;line-height:1.5}
+.pie-check b{display:block}.pie-check.ok{border-left:4px solid #16a34a}.pie-check.bad{border-left:4px solid #dc2626;background:#fef2f2}.pie-check.na{border-left:4px solid #94a3b8;color:#475569}
+.pie-find{border:1px solid #e2e8f0;border-radius:10px;margin:8px 0;padding:11px 13px;border-left-width:5px}
+.pie-find.critical{border-left-color:#dc2626;background:#fef2f2}.pie-find.warn{border-left-color:#d97706;background:#fffbeb}.pie-find.info{border-left-color:#2563eb}.pie-find.good{border-left-color:#16a34a;background:#f0fdf4}
+.pie-find .pie-sev{display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:.04em;padding:2px 7px;border-radius:10px;margin-right:8px;vertical-align:middle}
+.pie-sev.critical{background:#fee2e2;color:#991b1b}.pie-sev.warn{background:#fef3c7;color:#92400e}.pie-sev.info{background:#dbeafe;color:#1e40af}.pie-sev.good{background:#dcfce7;color:#166534}
+.pie-find p{margin:6px 0 0;font-size:13px;line-height:1.6;color:#334155}.pie-find .pie-next{color:#0f172a}
+.pie-bars{display:grid;gap:7px}.pie-bar{display:grid;grid-template-columns:minmax(120px,210px) 1fr 54px;gap:10px;align-items:center;font-size:12.5px}
+.pie-track{height:14px;background:#e2e8f0;border-radius:7px;overflow:hidden}.pie-fill{height:100%;background:#2b6cb0;border-radius:7px}
+.pie-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:22px}
+.pie-tablewrap{overflow:auto;border:1px solid #e2e8f0;border-radius:10px}
+#portfolio-intelligence table{width:100%;border-collapse:collapse;font-size:12px;min-width:860px}
+#portfolio-intelligence th{background:#e2e8f0;text-align:left;padding:8px}#portfolio-intelligence td{padding:7px 8px;border-top:1px solid #e2e8f0;vertical-align:top}
+.pie-tag{display:inline-block;font-size:10.5px;padding:1px 6px;border-radius:8px;background:#e2e8f0;color:#334155;margin:1px 3px 1px 0}.pie-tag.low{background:#fee2e2;color:#991b1b}.pie-tag.medium{background:#fef3c7;color:#92400e}
+.pie-answer{padding:12px 14px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;margin:10px 0;font-size:13.5px;line-height:1.65}
+.pie-answer h4{margin:0 0 6px;font-size:14px}.pie-answer div.pie-line{margin:4px 0}
+.pie-answer.ai{background:#faf5ff;border-color:#d8b4fe}.pie-answer.warnbox{background:#fffbeb;border-color:#fcd34d}
+.pie-chips{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0}.pie-chips button{border-radius:16px;font-size:12px;background:#fff}
+@media(max-width:640px){.pie-bar{grid-template-columns:100px 1fr 46px}}
+</style>
+<section id="portfolio-intelligence" aria-labelledby="pie-title">
+ <div style="display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap">
+  <div><h2 id="pie-title">Portfolio Intelligence</h2><div class="pie-muted">Deterministic analysis engine · concentration, exposure, cost drag, XIRR, stress test · every figure traceable · no API key</div></div>
+  <span class="pie-badge">ENGINE · RUNS IN YOUR BROWSER</span>
+ </div>
+ <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0 6px">
+  <button id="pie-run" class="pie-primary" type="button">Analyse my portfolio</button>
+  <label class="pie-muted">Data source <select id="pie-source"><option value="auto">Auto (analyzer table, else tracker, else exact-ID)</option><option value="analyzer">Analyzer table (live NAV)</option><option value="tracker">Portfolio tracker</option><option value="exact">Exact-ID folio rows</option></select></label>
+  <label class="pie-muted">Risk profile <select id="pie-profile"><option value="conservative">Conservative</option><option value="moderate" selected>Moderate</option><option value="aggressive">Aggressive</option></select></label>
+  <label class="pie-muted">Fresh money ₹ <input id="pie-newmoney" type="text" inputmode="numeric" placeholder="optional" style="width:110px"></label>
+  <button id="pie-export" type="button">Export findings (CSV)</button>
+ </div>
+ <div id="pie-status" role="status" class="pie-muted" style="padding:9px 11px;background:#f1f5f9;border-radius:8px">Analyse a statement or add holdings above; this panel updates automatically.</div>
+ <div id="pie-results"></div>
+
+ <h3>Ask the engine</h3>
+ <div class="pie-muted">Answers are computed from your holdings, not guessed. Ask about risk, diversification, returns, costs, a specific fund, or “what if the market falls 25%”.</div>
+ <div id="pie-chips" class="pie-chips"></div>
+ <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:stretch">
+  <textarea id="pie-question" rows="2" placeholder="e.g. What are my biggest risks?" style="flex:1;min-width:240px;resize:vertical"></textarea>
+  <button id="pie-ask" class="pie-primary" type="button" style="min-width:110px">Ask</button>
+ </div>
+ <div id="pie-answers" aria-live="polite"></div>
+
+ <details style="margin-top:14px"><summary style="cursor:pointer;font-size:13px;font-weight:700">Optional: let a local AI model (Ollama) explain answers in natural language</summary>
+  <p class="pie-muted">The engine always computes the numbers. The local model only narrates them: it is given the engine’s fact sheet, told not to calculate anything, and every figure in its reply is checked against the engine’s facts and flagged if it cannot be traced. Nothing leaves your computer.</p>
+  <div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap">
+   <label style="font-size:12px;font-weight:600">Model<br><input id="pie-model" type="text" value="qwen3:4b" style="width:150px;margin-top:4px"></label>
+   <label style="font-size:12px;font-weight:600">Local endpoint<br><input id="pie-endpoint" type="text" value="http://localhost:11434" style="width:230px;margin-top:4px"></label>
+   <button id="pie-test" type="button">Test connection</button>
+   <label style="font-size:13px"><input id="pie-ai-on" type="checkbox"> Narrate answers with local AI</label>
+  </div>
+  <div id="pie-ai-status" class="pie-muted" style="margin-top:8px">Not connected. Install Ollama, run <code>ollama pull qwen3:4b</code>, serve this folder over http (<code>python -m http.server 8000</code>), and set <code>OLLAMA_ORIGINS=http://localhost:8000</code> if the browser blocks the request.</div>
+ </details>
+ <div class="pie-muted" style="margin-top:14px">Rule-based analysis of the data you supplied — not investment, tax or legal advice, and not a prediction. Thresholds are conventions, and categories/plans are inferred from scheme names. Verify against your statement and AMC.</div>
+</section>
