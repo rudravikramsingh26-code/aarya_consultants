@@ -460,10 +460,15 @@ function mountUI() {
   sec.appendChild(el('h2', 'margin:0 0 4px;font-size:20px;color:#081b45', 'Fund Verdict: is each fund good, and is there a better one?'));
   sec.appendChild(el('div', 'font-size:13px;color:#64748b;margin-bottom:12px', 'Checks every fund’s real NAV history, compares it with similar funds, reads recent news, estimates growth potential and, if a fund is not good, suggests a better similar fund. Then you can download the report.'));
   const row = el('div', 'display:flex;flex-wrap:wrap;gap:10px;align-items:center');
-  const btn = el('button', 'background:#081b45;color:#fff;border:0;border-radius:8px;padding:11px 22px;font-weight:700;font-size:14px;cursor:pointer', 'Rate my funds');
+  const btn = el('button', 'background:#081b45;color:#fff;border:0;border-radius:8px;padding:11px 20px;font-weight:700;font-size:14px;cursor:pointer', 'Rate my funds');
   btn.type = 'button'; row.appendChild(btn);
-  const status = el('span', 'font-size:13px;color:#475569', 'Analyse your statement above first, then click this.'); row.appendChild(status);
+  const btnAi = el('button', 'background:linear-gradient(135deg,#1e40af 0%,#3730a3 100%);color:#fff;border:0;border-radius:8px;padding:11px 20px;font-weight:700;font-size:14px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;box-shadow:0 3px 10px rgba(30,64,175,0.2)', '✨ Live AI Consultation');
+  btnAi.type = 'button'; row.appendChild(btnAi);
+  const status = el('span', 'font-size:13px;color:#475569', 'Analyse your statement above first, then click either button.'); row.appendChild(status);
   sec.appendChild(row);
+
+  const aiBox = el('div', 'display:none;margin-top:16px;background:#f8fafc;border:1.5px solid #3b82f6;border-radius:12px;padding:18px;color:#0f172a;box-shadow:0 4px 15px rgba(59,130,246,0.08)');
+  sec.appendChild(aiBox);
   const det = el('details', 'margin-top:10px;font-size:13px'); det.appendChild(el('summary', 'cursor:pointer;color:#0369a1', 'No statement? Type fund names instead'));
   const ta = el('textarea', 'width:100%;min-height:70px;margin-top:6px;padding:8px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px', ''); ta.placeholder = 'One fund per line, e.g.\nParag Parikh Flexi Cap Fund - Direct Plan - Growth\nNippon India Small Cap Fund';
   det.appendChild(ta); sec.appendChild(det);
@@ -511,7 +516,20 @@ function mountUI() {
         const ab = el('div', 'margin-top:10px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:10px 12px;font-size:13px');
         ab.appendChild(el('b', 'color:#166534', 'Better similar fund' + (f.alternatives.length > 1 ? 's' : '') + ' (Direct-Growth, same category)'));
         f.alternatives.forEach(a => ab.appendChild(el('div', 'margin-top:5px', '→ ' + a.name + ' — 3Y ' + pct(a.m.r3) + ' vs your ' + pct(f.m.r3) + ' · worst fall ' + pct(a.m.mdd, 0) + ' vs ' + pct(f.m.mdd, 0) + ' · score ' + a.score + ' vs ' + f.coreScore + ' (excl. news)')));
-        ab.appendChild(el('div', 'margin-top:5px;font-size:12px;color:#475569', 'Best use: direct new SIPs / fresh money here. Switching existing units can trigger exit load and capital-gains tax.'));
+        
+        const fVal = f.input.value || 0;
+        const fCost = f.input.cost || 0;
+        const fGain = Math.max(0, fVal - fCost);
+        const estAnnualSave = Math.round(fVal * 0.0075);
+        const estLtcg = Math.round(Math.max(0, fGain - 125000) * 0.125);
+        const estExitLoad = Math.round(fVal * 0.01);
+        const taxBox = el('div', 'margin-top:8px;padding:8px 10px;background:#fefce8;border:1px solid #fef08a;border-radius:6px;font-size:12px;color:#854d0e');
+        taxBox.innerHTML = '⚖️ <b>Tax & Exit Load Trade-off:</b><br>' +
+          (fCost > 0 ? ('Unrealized Gain: ₹' + fGain.toLocaleString('en-IN') + ' · Est. LTCG Tax (12.5%): ₹' + estLtcg.toLocaleString('en-IN') + ' · Est. 1% Exit Load: ₹' + estExitLoad.toLocaleString('en-IN') + '<br>') : '') +
+          'Direct-Growth Expense Drag Savings: <b>~₹' + estAnnualSave.toLocaleString('en-IN') + '/yr</b>.<br>' +
+          '<b>Actionable Advice:</b> ' + (fGain > 125000 ? 'Switching existing units will trigger capital gains tax. <b>Do not sell all at once</b>—direct <b>fresh SIPs / new capital</b> to the alternative first.' : 'Direct <b>new SIPs / fresh money</b> to the alternative to accumulate tax-free.');
+        ab.appendChild(taxBox);
+
         card.appendChild(ab);
       } else if (['weak', 'average'].includes(f.verdict.key)) card.appendChild(el('div', 'margin-top:8px;font-size:12.5px;color:#64748b', 'No clearly better like-for-like fund found in the peer list. Compare manually before deciding.'));
       out.appendChild(card);
@@ -542,6 +560,96 @@ function mountUI() {
       render(last); status.textContent = '✔ Done in ' + Math.round((Date.now() - t0) / 1000) + 's. Scroll down for verdicts and downloads.';
     } catch (e) { status.textContent = 'Something went wrong (' + (e && e.message || e) + '). Your analysis above is unaffected — please try again.'; }
     finally { clearInterval(tick); busy = false; btn.disabled = false; btn.style.opacity = '1'; }
+  });
+
+  btnAi.addEventListener('click', async () => {
+    if (busy) return;
+    let hold = readTable();
+    if (!hold.length) hold = ta.value.split(/\n+/).map(s => s.trim()).filter(Boolean).map(n => ({ name: n, value: 0, cost: null }));
+    if (!hold.length) { status.textContent = 'No funds found. Analyse a statement above or type fund names below.'; return; }
+
+    let apiKey = (document.getElementById('gemini-api-key') ? document.getElementById('gemini-api-key').value : '').trim();
+    if (!apiKey) {
+      try { apiKey = (localStorage.getItem('aarya_gemini_api_key') || '').trim(); } catch(e) {}
+    }
+    if (!apiKey) {
+      const entered = prompt('Enter your Google Gemini API Key (starts with AIzaSy...) to run Live AI Consultation:\n\n(Leave blank or cancel to run free standard audit)');
+      if (entered && entered.trim()) {
+        apiKey = entered.trim().replace(/^[\"\']|[\"\']$/g, '');
+        try { localStorage.setItem('aarya_gemini_api_key', apiKey); } catch(e) {}
+        const inp = document.getElementById('gemini-api-key'); if (inp) inp.value = apiKey;
+      }
+    }
+
+    if (!apiKey) {
+      alert('Running mathematical analysis first. To enable Live AI synthesis, enter your Gemini API Key in the box above.');
+      btn.click();
+      return;
+    }
+
+    busy = true; btnAi.disabled = true; btnAi.style.opacity = '.6';
+    aiBox.style.display = 'block';
+    aiBox.innerHTML = '<div style="display:flex;align-items:center;gap:10px;color:#1e40af;font-weight:700;"><span style="font-size:20px;">🤖</span> Connecting to Google Gemini Live AI Engine... Analyzing portfolio holdings, tax drag, and allocation risks...</div>';
+    status.textContent = '⏳ Live AI synthesizing portfolio advice...';
+
+    try {
+      if (!last) {
+        last = await rateAll(hold, t => { status.textContent = '⏳ Evaluating fund histories: ' + t; });
+        render(last);
+      }
+
+      const totalVal = hold.reduce((a, b) => a + (b.value || 0), 0);
+      const totalCost = hold.reduce((a, b) => a + (b.cost || 0), 0);
+      const fundListText = hold.map((h, i) => (i + 1) + '. ' + h.name + ' | Value: ₹' + Math.round(h.value).toLocaleString('en-IN') + (h.cost ? ' | Invested: ₹' + Math.round(h.cost).toLocaleString('en-IN') : '')).join('\n');
+
+      const promptText = 'You are the Chief Investment Officer and Wealth Director at Aarya Consultants. Analyze this Indian mutual fund portfolio with professional institutional rigor.\n\n' +
+        'Portfolio Summary:\n' +
+        'Total Current Value: ₹' + Math.round(totalVal).toLocaleString('en-IN') + '\n' +
+        'Total Invested Cost: ₹' + Math.round(totalCost).toLocaleString('en-IN') + '\n\n' +
+        'Holdings:\n' + fundListText + '\n\n' +
+        'Provide an executive, structured audit in Markdown covering:\n' +
+        '1. **Overall Portfolio Health & Asset Allocation Score (out of 100)**\n' +
+        '2. **Category Concentration & Scheme Overlap Risks** (e.g. holding too many funds in the same category or too many Regular plans)\n' +
+        '3. **Tax & Exit Load Strategy** (Explicitly calculate LTCG @ 12.5% and STCG @ 20% trade-offs before recommending any switch. Advise whether to hold existing units and route fresh SIPs to direct plans, or execute phased redemptions)\n' +
+        '4. **Strategic Action Plan (Top 3 Recommendations for fresh capital)**\n\n' +
+        'Keep tone professional, crisp, and direct. Format with clear headings, bullet points, and bold metrics.';
+
+      const resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + encodeURIComponent(apiKey), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts: [{ text: promptText }] }] })
+      });
+
+      const resData = await resp.json();
+      if (resData.error) throw new Error(resData.error.message || 'API error');
+
+      const aiText = resData.candidates && resData.candidates[0] && resData.candidates[0].content && resData.candidates[0].content.parts && resData.candidates[0].content.parts[0] ? resData.candidates[0].content.parts[0].text : 'No response from AI.';
+
+      // Format markdown-like text to clean HTML
+      const formattedHtml = aiText
+        .replace(/^### (.*$)/gim, '<h4 style="margin:14px 0 6px;color:#081b45;font-size:16px;">$1</h4>')
+        .replace(/^## (.*$)/gim, '<h3 style="margin:18px 0 8px;color:#081b45;font-size:18px;">$1</h3>')
+        .replace(/^# (.*$)/gim, '<h2 style="margin:20px 0 10px;color:#081b45;font-size:20px;">$1</h2>')
+        .replace(/\*\*(.*?)\*\*/g, '<b>$1</b>')
+        .replace(/\*(.*?)\*/g, '<i>$1</i>')
+        .replace(/^\* (.*$)/gim, '<li style="margin-bottom:4px;">$1</li>')
+        .replace(/^[0-9]+\. (.*$)/gim, '<li style="margin-bottom:4px;">$1</li>')
+        .replace(/\n\n/g, '<br><br>');
+
+      aiBox.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;border-bottom:1px solid #e2e8f0;padding-bottom:10px;">' +
+        '<div style="display:flex;align-items:center;gap:8px;"><span style="font-size:22px;">✨</span><b style="font-size:17px;color:#081b45;">Live AI Wealth Director Consultation & Audit</b></div>' +
+        '<span style="background:#dbeafe;color:#1e40af;font-size:11px;font-weight:800;padding:3px 10px;border-radius:99px;text-transform:uppercase;">Powered by Gemini AI</span>' +
+        '</div>' +
+        '<div style="font-size:13.5px;line-height:1.65;color:#1e293b;">' + formattedHtml + '</div>';
+
+      status.textContent = '✔ Live AI Consultation complete. See findings below.';
+    } catch (err) {
+      console.warn('Live AI consultation encountered an error:', err);
+      aiBox.innerHTML = '<div style="color:#b91c1c;font-size:13px;">⚠ Live AI Consultation notice: ' + (err.message || err) + '<br><small style="color:#64748b;">The standard mathematical evaluation below is unaffected and ready for review.</small></div>';
+      if (!last) btn.click();
+    } finally {
+      busy = false; btnAi.disabled = false; btnAi.style.opacity = '1';
+    }
   });
 }
 if (typeof document !== 'undefined') { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountUI); else mountUI(); }
