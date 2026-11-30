@@ -77,3 +77,24 @@ This package contains the complete, production-ready source code of the **AI Mut
      python -m http.server 8080
      ```
    - Open your browser to: `http://localhost:8080/tools.html#analyzer`
+
+
+---
+
+## NEW: Fund Verdict (added module)
+
+After you analyse a statement, scroll to **"Fund Verdict: is each fund good, and is there a better one?"** and press **Rate my funds**.
+
+For every fund it:
+1. Downloads the real NAV history (AMFI via MFAPI) and measures 1/3/5-year returns, volatility, worst fall and consistency.
+2. Compares the fund with 4-6 similar Direct-Growth funds of the same category.
+3. Reads recent news headlines (Google News, GDELT fallback) and flags red flags: manager exit, SEBI action, halted SIP/lumpsum, credit stress.
+4. Estimates growth potential (category long-run range + the fund's own trend).
+5. Gives **GOOD / AVERAGE / WEAK** with a score out of 100, and for AVERAGE/WEAK funds suggests a better similar fund with numbers side by side.
+6. Lets you **download the report** (HTML), **Save as PDF / Print**, or download a **CSV**.
+
+Weights: returns vs peers 40%, safety & consistency 25%, growth potential 20%, news 15% (if news cannot be fetched it is dropped and the rest re-weighted). GOOD >= 65, AVERAGE 45-64, WEAK < 45.
+
+**Files:** `engine/fund-verdict.js` is the source; it is also embedded at the end of `analyzer-standalone.html` and `tools.html` (nothing above that block was changed). To edit the comparison list or category assumptions, change `POOLS` / `CATS` at the top of `engine/fund-verdict.js` (and the same block inside the two HTML files), and review them every quarter.
+
+**Honest limits:** history is not a forecast; news scoring is keyword based; expense ratio, fund size, tax and exit load are not included; the peer list is curated, not a ranking of every fund. Existing rule: it never says "sell" - it directs new SIPs / fresh money to stronger funds and warns that switching existing units can cost exit load and tax.
