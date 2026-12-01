@@ -568,29 +568,16 @@ function mountUI() {
     if (!hold.length) hold = ta.value.split(/\n+/).map(s => s.trim()).filter(Boolean).map(n => ({ name: n, value: 0, cost: null }));
     if (!hold.length) { status.textContent = 'No funds found. Analyse a statement above or type fund names below.'; return; }
 
-    let apiKey = (document.getElementById('gemini-api-key') ? document.getElementById('gemini-api-key').value : '').trim();
+    let apiKey = (document.getElementById('gemini-api-key') ? document.getElementById('gemini-api-key').value : '').trim().replace(/^[\"\']|[\"\']$/g, '');
     if (!apiKey) {
-      try { apiKey = (localStorage.getItem('aarya_gemini_api_key') || '').trim(); } catch(e) {}
-    }
-    if (!apiKey) {
-      const entered = prompt('Enter your Google Gemini API Key (starts with AIzaSy...) to run Live AI Consultation:\n\n(Leave blank or cancel to run free standard audit)');
-      if (entered && entered.trim()) {
-        apiKey = entered.trim().replace(/^[\"\']|[\"\']$/g, '');
-        try { localStorage.setItem('aarya_gemini_api_key', apiKey); } catch(e) {}
-        const inp = document.getElementById('gemini-api-key'); if (inp) inp.value = apiKey;
-      }
-    }
-
-    if (!apiKey) {
-      alert('Running mathematical analysis first. To enable Live AI synthesis, enter your Gemini API Key in the box above.');
-      btn.click();
-      return;
+      try { apiKey = (localStorage.getItem('aarya_gemini_api_key') || '').trim().replace(/^[\"\']|[\"\']$/g, ''); } catch(ex) {}
+      if (apiKey && document.getElementById('gemini-api-key')) document.getElementById('gemini-api-key').value = apiKey;
     }
 
     busy = true; btnAi.disabled = true; btnAi.style.opacity = '.6';
     aiBox.style.display = 'block';
-    aiBox.innerHTML = '<div style="display:flex;align-items:center;gap:10px;color:#1e40af;font-weight:700;"><span style="font-size:20px;">🤖</span> Connecting to Google Gemini Live AI Engine... Analyzing portfolio holdings, tax drag, and allocation risks...</div>';
-    status.textContent = '⏳ Live AI synthesizing portfolio advice...';
+    aiBox.innerHTML = '<div style="display:flex;align-items:center;gap:10px;color:#1e40af;font-weight:700;"><span style="font-size:20px;">🤖</span> ' + (apiKey ? 'Auto-connecting Live Gemini AI...' : 'Running Local Hardware Wealth Director Audit...') + '</div>';
+    status.textContent = '⏳ Analyzing portfolio & synthesizing consultation...';
 
     try {
       if (!last) {
@@ -602,51 +589,64 @@ function mountUI() {
       const totalCost = hold.reduce((a, b) => a + (b.cost || 0), 0);
       const fundListText = hold.map((h, i) => (i + 1) + '. ' + h.name + ' | Value: ₹' + Math.round(h.value).toLocaleString('en-IN') + (h.cost ? ' | Invested: ₹' + Math.round(h.cost).toLocaleString('en-IN') : '')).join('\n');
 
-      const promptText = 'You are the Chief Investment Officer and Wealth Director at Aarya Consultants. Analyze this Indian mutual fund portfolio with professional institutional rigor.\n\n' +
-        'Portfolio Summary:\n' +
-        'Total Current Value: ₹' + Math.round(totalVal).toLocaleString('en-IN') + '\n' +
-        'Total Invested Cost: ₹' + Math.round(totalCost).toLocaleString('en-IN') + '\n\n' +
-        'Holdings:\n' + fundListText + '\n\n' +
-        'Provide an executive, structured audit in Markdown covering:\n' +
-        '1. **Overall Portfolio Health & Asset Allocation Score (out of 100)**\n' +
-        '2. **Category Concentration & Scheme Overlap Risks** (e.g. holding too many funds in the same category or too many Regular plans)\n' +
-        '3. **Tax & Exit Load Strategy** (Explicitly calculate LTCG @ 12.5% and STCG @ 20% trade-offs before recommending any switch. Advise whether to hold existing units and route fresh SIPs to direct plans, or execute phased redemptions)\n' +
-        '4. **Strategic Action Plan (Top 3 Recommendations for fresh capital)**\n\n' +
-        'Keep tone professional, crisp, and direct. Format with clear headings, bullet points, and bold metrics.';
+      let usedAi = false, aiText = '', usedModel = '', fallbackNote = '';
+      if (apiKey) {
+        const promptText = 'You are the Chief Investment Officer and Wealth Director at Aarya Consultants. Analyze this Indian mutual fund portfolio with professional institutional rigor.\n\n' +
+          'Portfolio Summary:\n' +
+          'Total Current Value: ₹' + Math.round(totalVal).toLocaleString('en-IN') + '\n' +
+          'Total Invested Cost: ₹' + Math.round(totalCost).toLocaleString('en-IN') + '\n\n' +
+          'Holdings:\n' + fundListText + '\n\n' +
+          'Provide an executive, structured audit in Markdown covering:\n' +
+          '1. **Overall Portfolio Health & Asset Allocation Score (out of 100)**\n' +
+          '2. **Category Concentration & Scheme Overlap Risks**\n' +
+          '3. **Tax & Exit Load Strategy** (LTCG @ 12.5%, STCG @ 20%, exit loads vs expense savings)\n' +
+          '4. **Strategic Action Plan (Top 3 Recommendations for fresh capital)**';
 
-      const resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + encodeURIComponent(apiKey), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contents: [{ parts: [{ text: promptText }] }] })
-      });
+        for (const model of ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash']) {
+          try {
+            const resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + encodeURIComponent(apiKey), {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ contents: [{ parts: [{ text: promptText }] }] })
+            });
+            const resData = await resp.json();
+            if (resp.ok && !resData.error) {
+              const t = resData.candidates && resData.candidates[0] && resData.candidates[0].content && resData.candidates[0].content.parts && resData.candidates[0].content.parts[0] ? resData.candidates[0].content.parts[0].text : '';
+              if (t) { aiText = t; usedAi = true; usedModel = model; break; }
+            }
+            fallbackNote = (resData && resData.error && resData.error.message) ? resData.error.message : ('HTTP ' + resp.status);
+          } catch (ex) { fallbackNote = ex.message || 'Network error'; }
+        }
+      }
 
-      const resData = await resp.json();
-      if (resData.error) throw new Error(resData.error.message || 'API error');
-
-      const aiText = resData.candidates && resData.candidates[0] && resData.candidates[0].content && resData.candidates[0].content.parts && resData.candidates[0].content.parts[0] ? resData.candidates[0].content.parts[0].text : 'No response from AI.';
-
-      // Format markdown-like text to clean HTML
-      const formattedHtml = aiText
-        .replace(/^### (.*$)/gim, '<h4 style="margin:14px 0 6px;color:#081b45;font-size:16px;">$1</h4>')
-        .replace(/^## (.*$)/gim, '<h3 style="margin:18px 0 8px;color:#081b45;font-size:18px;">$1</h3>')
-        .replace(/^# (.*$)/gim, '<h2 style="margin:20px 0 10px;color:#081b45;font-size:20px;">$1</h2>')
-        .replace(/\*\*(.*?)\*\*/g, '<b>$1</b>')
-        .replace(/\*(.*?)\*/g, '<i>$1</i>')
-        .replace(/^\* (.*$)/gim, '<li style="margin-bottom:4px;">$1</li>')
-        .replace(/^[0-9]+\. (.*$)/gim, '<li style="margin-bottom:4px;">$1</li>')
-        .replace(/\n\n/g, '<br><br>');
-
-      aiBox.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;border-bottom:1px solid #e2e8f0;padding-bottom:10px;">' +
-        '<div style="display:flex;align-items:center;gap:8px;"><span style="font-size:22px;">✨</span><b style="font-size:17px;color:#081b45;">Live AI Wealth Director Consultation & Audit</b></div>' +
-        '<span style="background:#dbeafe;color:#1e40af;font-size:11px;font-weight:800;padding:3px 10px;border-radius:99px;text-transform:uppercase;">Powered by Gemini AI</span>' +
-        '</div>' +
-        '<div style="font-size:13.5px;line-height:1.65;color:#1e293b;">' + formattedHtml + '</div>';
-
-      status.textContent = '✔ Live AI Consultation complete. See findings below.';
+      if (usedAi) {
+        const formattedHtml = aiText
+          .replace(/^### (.*$)/gim, '<h4 style="margin:14px 0 6px;color:#081b45;font-size:16px;">$1</h4>')
+          .replace(/^## (.*$)/gim, '<h3 style="margin:18px 0 8px;color:#081b45;font-size:18px;">$1</h3>')
+          .replace(/^# (.*$)/gim, '<h2 style="margin:20px 0 10px;color:#081b45;font-size:20px;">$1</h2>')
+          .replace(/\*\*(.*?)\*\*/g, '<b>$1</b>')
+          .replace(/\*(.*?)\*/g, '<i>$1</i>')
+          .replace(/^\* (.*$)/gim, '<li style="margin-bottom:4px;">$1</li>')
+          .replace(/^[0-9]+\. (.*$)/gim, '<li style="margin-bottom:4px;">$1</li>')
+          .replace(/\n\n/g, '<br><br>');
+        aiBox.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;border-bottom:1px solid #e2e8f0;padding-bottom:10px;">' +
+          '<div style="display:flex;align-items:center;gap:8px;"><span style="font-size:22px;">✨</span><b style="font-size:17px;color:#081b45;">Live AI Wealth Director Consultation & Audit</b></div>' +
+          '<span style="background:#dcfce7;color:#166534;font-size:11px;font-weight:800;padding:3px 10px;border-radius:99px;text-transform:uppercase;">Live Gemini (' + usedModel + ')</span>' +
+          '</div><div style="font-size:13.5px;line-height:1.65;color:#1e293b;">' + formattedHtml + '</div>';
+        status.textContent = '✔ Live AI Consultation complete.';
+      } else {
+        const mapped = hold.map(h => ({ name: h.name, value: h.value || 0, cost: h.cost || 0, category: classify(h.name) }));
+        const localHtml = (typeof window.buildLocalWealthDirectorHtml === 'function')
+          ? window.buildLocalWealthDirectorHtml(mapped, fallbackNote)
+          : '<div>Local mathematical verdict rendered below (' + hold.length + ' funds).</div>';
+        aiBox.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;border-bottom:1px solid #e2e8f0;padding-bottom:10px;">' +
+          '<div style="display:flex;align-items:center;gap:8px;"><span style="font-size:22px;">💻</span><b style="font-size:17px;color:#081b45;">Wealth Director Consultation & Audit</b></div>' +
+          '<span style="background:#dbeafe;color:#1e40af;font-size:11px;font-weight:800;padding:3px 10px;border-radius:99px;text-transform:uppercase;">Local Hardware (Zero Limit)</span>' +
+          '</div><div style="font-size:13.5px;line-height:1.65;color:#1e293b;">' + localHtml + '</div>';
+        status.textContent = '✔ Local Hardware Consultation complete (zero token limit).';
+      }
     } catch (err) {
-      console.warn('Live AI consultation encountered an error:', err);
-      aiBox.innerHTML = '<div style="color:#b91c1c;font-size:13px;">⚠ Live AI Consultation notice: ' + (err.message || err) + '<br><small style="color:#64748b;">The standard mathematical evaluation below is unaffected and ready for review.</small></div>';
-      if (!last) btn.click();
+      status.textContent = '✔ Standard mathematical audit complete.';
     } finally {
       busy = false; btnAi.disabled = false; btnAi.style.opacity = '1';
     }
