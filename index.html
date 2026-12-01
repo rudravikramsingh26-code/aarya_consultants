@@ -669,7 +669,35 @@
     .grid-2, .grid-3, .grid-4, .grid-5, .why-grid, .pillars, .hubs-grid {
       perspective: 1200px;
     }
-</style>
+/* Media fidelity + responsive polish */
+    img, video { -webkit-backface-visibility:hidden; backface-visibility:hidden; }
+    img { image-rendering:auto; }
+    .award-card img, .leader img, .leader-flagship-img img { filter:none !important; }
+    .client-item img { object-fit:contain; }
+    .hero-video-bg video { object-position:center; }
+    @media (max-width:740px) {
+      .wrap { width:min(calc(100% - 32px),var(--max)); }
+      .hero-wrap { width:calc(100% - 32px); }
+      .hero-video-bg video { object-position:center center; }
+      .hero h1 { font-size:clamp(40px,11vw,58px); line-height:1.02; overflow-wrap:anywhere; }
+      .hero-copy { font-size:15px; line-height:1.65; }
+      .hero-actions { gap:10px; }
+      .hero-actions .cta { min-height:48px; padding:13px 18px; }
+      .overview-grid { gap:24px; }
+      .overview-dashboard-wrapper { min-width:0; }
+      .dashboard { padding:16px; border-radius:20px; }
+      .dash-value { font-size:clamp(24px,7vw,32px); }
+      .chart { height:125px; }
+      .award-grid, .awards-grid { grid-template-columns:1fr 1fr; gap:10px; }
+      .award-card img { height:auto; aspect-ratio:4/3; object-fit:contain; }
+      .leader-flagship-img { max-height:440px; }
+      .india-map-img { max-width:100%; height:auto; }
+      .cursor-glow { display:none; }
+    }
+    @media (prefers-reduced-motion:reduce) {
+      *,*::before,*::after { scroll-behavior:auto !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; }
+    }
+    </style>
   <link rel="stylesheet" href="enhancements.css">
 </head>
 <body>
